@@ -57,7 +57,7 @@ node ndhmd-agent.mjs --app ../dist/index.html
 
 ## URL 그림 받기 (`POST /fetch`, 0.2.0부터)
 
-원고에 `![설명](https://…/그림.png)` 처럼 URL로 준 그림이 있으면, PDF 컴파일 전에 웹 페이지가 에이전트에게 그 주소들을 받아 달라고 요청합니다. 브라우저는 CORS 때문에 남의 주소의 그림을 직접 받을 수 없기 때문입니다. 받은 그림은 `_images/<URL의 sha1 앞 16자><확장자>`로 작업공간에 놓이고, ndhmd4tex가 이 캐시를 그대로 알아봅니다(`--fetch-images` 불필요). HTML 변환은 영향이 없습니다.
+원고에 `![설명](https://…/그림.png)` 처럼 URL로 준 그림이 있으면, PDF 컴파일 전에 웹 페이지가 에이전트에게 그 주소들을 받아 달라고 요청합니다. 브라우저는 CORS 때문에 남의 주소의 그림을 직접 받을 수 없기 때문입니다. 받은 그림은 `_images/<URL의 sha1 앞 16자><확장자>`로 작업공간에 놓이고, ndhmd4tex이 이 캐시를 그대로 알아봅니다(`--fetch-images` 불필요). HTML 변환은 영향이 없습니다.
 
 에이전트가 아무 주소나 받아 주면 위험하므로 다음을 지킵니다.
 
@@ -66,3 +66,7 @@ node ndhmd-agent.mjs --app ../dist/index.html
 - 다른 요청과 같이 연결 코드(토큰)와 Origin 검사를 거칩니다.
 
 변환기가 바로 쓸 수 있는 형식은 png, jpg, pdf, eps입니다. gif·webp·tif는 Pillow가 있어야 PNG로 바뀌고, svg는 변환기가 거부합니다.
+
+## SVG 그림
+
+ndhmd4tex 0.29.0은 SVG를 `그림-svg.pdf`로 바꿔 .tex에 적습니다. 브라우저 안의 변환기에는 외부 도구가 없어서 이름만 그렇게 적고, 실제 변환은 PDF 컴파일 직전에 이 에이전트가 이 컴퓨터의 도구로 합니다. 도구는 `inkscape` → `rsvg-convert` → `magick` 순서로 찾으며(PATH와 흔한 설치 위치), 시작할 때 "SVG 도구" 줄에 찾은 것이 나옵니다. 벡터 PDF를 얻으려면 inkscape나 rsvg-convert가 필요합니다(magick은 래스터 PDF가 됩니다). 같은 이름의 PDF를 직접 올려 두었으면 그것을 그대로 씁니다.

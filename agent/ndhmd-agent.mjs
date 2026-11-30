@@ -20,7 +20,7 @@ import net from "node:net";
 import https from "node:https";
 import { fileURLToPath } from "node:url";
 
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 /* ───────────── 설정 ───────────── */
@@ -79,7 +79,7 @@ const safeEq = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(Str
 
 /* ───────────── 요청 검사 ───────────── */
 const ENGINES = { xelatex: "-pdfxe", lualatex: "-pdflua", pdflatex: "-pdf" };
-const ALLOWED_EXT = new Set([".tex", ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".svg", ".pdf", ".eps", ".webp", ".sty", ".cls", ".lbx", ".bst", ".bib", ".def", ".cfg", ".clo", ".fd"]);
+const ALLOWED_EXT = new Set([".tex", ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".svg", ".svgz", ".pdf", ".eps", ".webp", ".sty", ".cls", ".lbx", ".bst", ".bib", ".def", ".cfg", ".clo", ".fd"]);
 function cleanRel(p) {
   if (typeof p !== "string" || !p || p.length > 240) return null;
   if (/[\u0000-\u001f\\:*?"<>|]/.test(p) || p.startsWith("/") || /(^|\/)\.\.?(\/|$)/.test(p) || p.includes("//") || p.endsWith("/")) return null;
@@ -194,6 +194,79 @@ function probe(cmd, args) {
     setTimeout(() => { killTree(c); fin(null); }, 8000).unref();
   });
 }
+
+/* ───────────── SVG 그림 → PDF ─────────────
+ * ndhmd4tex 0.29.0 은 SVG 를 "그림-svg.pdf" 로 바꿔 .tex 에 적는다. 브라우저 안의 변환기에는 외부 도구가 없어
+ * 이름만 그렇게 적어 두므로, 실제 변환은 이 컴퓨터의 도구(inkscape → rsvg-convert → magick)가 컴파일 직전에 한다. */
+const SVG_TOOLS = ["inkscape", "rsvg-convert", "magick"];
+const SVG_EXTRA_DIRS = {
+  inkscape: ["/Applications/Inkscape.app/Contents/MacOS", "/opt/homebrew/bin", "/usr/local/bin", "/snap/bin", "/usr/bin", "/opt/local/bin"],
+  "rsvg-convert": ["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin", "/usr/bin"],
+  magick: ["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin", "/usr/bin"]
+};
+const svgToolCache = new Map();
+function isExe(f) { try { const s = fs.statSync(f); if (!s.isFile()) return false; if (process.platform !== "win32") fs.accessSync(f, fs.constants.X_OK); return true; } catch (e) { return false; } }
+function findSvgTool(name) {
+  if (svgToolCache.has(name) && svgToolCache.get(name)) return svgToolCache.get(name);
+  const win = process.platform === "win32", exts = win ? [".exe", ".com", ".cmd", ".bat"] : [""];
+  const names = [name].concat(name === "magick" && !win ? ["convert"] : []);
+  const dirs = (process.env.PATH || "").split(path.delimiter).filter(Boolean);
+  if (!win) dirs.push(...(SVG_EXTRA_DIRS[name] || []));
+  else {
+    const roots = [process.env["ProgramFiles"], process.env["ProgramFiles(x86)"], process.env["ProgramW6432"], process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, "Programs")].filter(Boolean);
+    for (const r of roots) {
+      let subs = []; try { subs = fs.readdirSync(r); } catch (e) {}
+      for (const s of subs) {
+        if (name === "inkscape" && /^Inkscape$/i.test(s)) dirs.push(path.join(r, s, "bin"), path.join(r, s));
+        if (name === "magick" && /^ImageMagick/i.test(s)) dirs.push(path.join(r, s));
+        if (name === "rsvg-convert") { dirs.push(path.join(r, s), path.join(r, s, "bin")); }
+      }
+    }
+  }
+  let found = null;
+  outer: for (const d of dirs) for (const n of names) for (const e of exts) { const f = path.join(d, n + e); if (isExe(f)) { found = f; break outer; } }
+  svgToolCache.set(name, found); return found;
+}
+function svgCommands(tool, exe, src, out) {
+  if (tool === "inkscape") return [[exe, src, "--export-type=pdf", "--export-filename=" + out], [exe, "-z", src, "--export-pdf=" + out]];
+  if (tool === "rsvg-convert") return [[exe, "-f", "pdf", "-o", out, src]];
+  if (tool === "magick") return [[exe, "-density", "300", "-background", "none", src, out]];
+  return [];
+}
+function runQuiet(cmd, ms) {
+  return new Promise(resolve => {
+    let c; try { c = spawn(cmd[0], cmd.slice(1), { stdio: "ignore", windowsHide: true }); } catch (e) { return resolve(false); }
+    const to = setTimeout(() => { try { c.kill(); } catch (e) {} }, ms);
+    c.on("error", () => { clearTimeout(to); resolve(false); });
+    c.on("close", code => { clearTimeout(to); resolve(code === 0); });
+  });
+}
+/* .tex 가 가리키는 "이름-svg.pdf" 가운데 올려 둔 파일이 아닌 것을 원본 SVG 에서 만든다. 소식은 emit 으로 알린다. */
+async function convertSvgs(dir, texText, emit, job) {
+  const re = /\{([^{}\n]+?)-(svgz?)\.pdf\}/g, want = new Map(); let m;
+  while ((m = re.exec(texText))) want.set(m[1] + "-" + m[2] + ".pdf", { src: m[1] + "." + m[2], out: m[1] + "-" + m[2] + ".pdf" });
+  if (!want.size) return;
+  const say = s => emit({ t: "log", s: "[svg] " + s + "\n" });
+  for (const { src, out } of want.values()) {
+    if (job.aborted) return;
+    const sp = cleanRel(src), op = cleanRel(out); if (!sp || !op) { say("건너뜀(경로가 올바르지 않음): " + src); continue; }
+    const sAbs = path.join(dir, ...sp.split("/")), oAbs = path.join(dir, ...op.split("/"));
+    if (path.relative(dir, sAbs).startsWith("..") || path.relative(dir, oAbs).startsWith("..")) continue;
+    if (fs.existsSync(oAbs)) continue;                       // 직접 만들어 올린 PDF 가 있으면 그대로 쓴다
+    if (!fs.existsSync(sAbs)) { say("원본을 찾지 못했습니다: " + src + " (그림 탭에 올렸는지 확인하십시오)"); continue; }
+    const tried = []; let done = null;
+    for (const tool of SVG_TOOLS) {
+      const exe = findSvgTool(tool); if (!exe) { tried.push(tool + "(없음)"); continue; }
+      const tmp = oAbs.replace(/\.pdf$/i, ".tmp.pdf"); let ok = false;
+      for (const cmd of svgCommands(tool, exe, sAbs, tmp)) { if (await runQuiet(cmd, 120000) && fs.existsSync(tmp) && fs.statSync(tmp).size > 0) { ok = true; break; } }
+      if (ok) { fs.renameSync(tmp, oAbs); done = tool; break; }
+      try { fs.unlinkSync(tmp); } catch (e) {}
+      tried.push(tool + "(실패)");
+    }
+    say(done ? "변환: " + src + " -> " + out + " (" + done + ")" : "SVG 를 바꾸지 못했습니다: " + src + " — 시도한 도구: " + tried.join(", ") + ". inkscape 나 rsvg-convert 를 설치하거나(PATH 에 있어야 합니다), 직접 PDF 로 바꿔 '" + out + "' 이름으로 올리십시오.");
+  }
+}
+
 let toolCache = { at: 0, v: null };
 async function tools() {
   if (toolCache.v && Date.now() - toolCache.at < 30000) return toolCache.v;
@@ -251,7 +324,7 @@ async function main() {
         if (!authed(req)) return send(res, 200, { agent: "ndhmd-agent", version: VERSION, needsToken: true });
         const t = await tools();
         return send(res, 200, { agent: "ndhmd-agent", version: VERSION, needsToken: false, platform: process.platform, latexmk: t.latexmk, engines: t.engines,
-          features: ["fetch"], shellEscape: opt.shellEscape, timeout: opt.timeout, maxMB: opt.maxMB, busy: !!running });
+          features: ["fetch", "svg"], svgTools: SVG_TOOLS.filter(n => findSvgTool(n)), shellEscape: opt.shellEscape, timeout: opt.timeout, maxMB: opt.maxMB, busy: !!running });
       }
 
       if (p === "/favicon.ico") { res.writeHead(204); return res.end(); }
@@ -324,6 +397,7 @@ async function main() {
       const args = latexmkArgs(body.engine, opt.shellEscape, texFile);
       emit({ t: "start", id, cmd: "latexmk " + args.join(" "), dir: opt.work, files: body.files.length });
       console.log(`[${new Date().toLocaleTimeString()}] 컴파일 ${id}: ${texFile} (${body.engine}, 파일 ${body.files.length}개)`);
+      try { await convertSvgs(dir, Buffer.from(body.files.find(f => f.path.toLowerCase() === texFile.toLowerCase()).b64, "base64").toString("utf8"), emit, job); } catch (e) { emit({ t: "log", s: "[svg] 변환 중 오류: " + String(e && e.message || e) + "\n" }); }
       const code = await new Promise((resolve, reject) => {
         let c;
         try { c = spawn("latexmk", args, { cwd: dir, stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32", windowsHide: true, env: { ...process.env, max_print_line: "1000", error_line: "254", half_error_line: "238" } }); }
@@ -372,6 +446,7 @@ async function main() {
     console.log(`  연결 코드 ${token}`);
     if (opt.app) console.log(`  바로 열기 ${base}#token=${token}`);
     console.log(`  latexmk   ${t.latexmk || "찾지 못했습니다 — TeX Live/MiKTeX 설치와 PATH 를 확인하십시오"}`);
+    console.log(`  SVG 도구  ` + (SVG_TOOLS.filter(n => findSvgTool(n)).join(", ") || "없음 — SVG 그림을 PDF 로 바꾸려면 inkscape 나 rsvg-convert 가 필요합니다"));
     console.log(`  엔진      ` + Object.entries(t.engines).map(([k, v]) => k + (v ? " ✓" : " ✗")).join("  "));
     console.log(`  shell-escape ${opt.shellEscape}${opt.shellEscape === "restricted" ? "  (shell escape가 필요할 때 --shell-escape on 으로 켭니다)" : ""}`);
     console.log(`  작업 폴더 ${opt.work}`);
