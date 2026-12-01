@@ -2,7 +2,7 @@
 
 [ndhmdWriter](https://github.com/xltxlvr/ndhmdwriter)와 비슷한 일을 브라우저에서 하는 웹앱입니다. ndhmd4tex(.tex 변환)과 ndhmd2html(HTML 변환)이 브라우저 안에서 그대로 돌아가고, PDF는 내 컴퓨터의 로컬 에이전트가 만듭니다.
 
-* https://xltxlvr.github.io/ndhmdwriter-wepapp
+* https://xltxlvr.github.io/ndhmdwriter-webapp/
 
 ## 꼭 알아 두십시오
 
