@@ -254,7 +254,7 @@ dialog .btns{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
     <div class="pane on" id="pLog"><div class="note">위의 변환·점검 단추를 누르면 결과가 여기에 나옵니다.<span class="fullonly"> PDF 컴파일은 로컬 에이전트가 합니다. 설정에서 연결한 뒤 "PDF 컴파일"을 누르십시오.</span></div></div>
     <div class="pane toc" id="pToc"></div>
     <div class="pane" id="pTex"><div class="row"><button id="cpTex">복사</button><button id="dlTex">내려받기</button></div><pre class="out" id="texOut">아직 변환하지 않았습니다.</pre></div>
-    <div class="pane flush" id="pHtml"><iframe id="htmlFrame" sandbox="allow-scripts" title="HTML 미리보기"></iframe></div>
+    <div class="pane flush" id="pHtml"><iframe id="htmlFrame" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" title="HTML 미리보기"></iframe></div>
     <div class="pane flush pdfpane" id="pPdf">
       <div id="pdfBar" class="pdfbar">
         <a id="pdfDl" class="btnlike" href="#">내려받기</a>
@@ -712,6 +712,12 @@ function revealLine(line){
   const rel=el.getBoundingClientRect().top-$("#hlin").getBoundingClientRect().top;
   ta.scrollTop=Math.max(0,rel+10-ta.clientHeight*0.3); syncScroll();
 }
+/* 미리보기(iframe srcdoc) 안의 링크 처리. 그대로 두면 "#라벨" 링크가 이 웹앱의 주소로 이동해 앱 자체가 미리보기 안에 열린다.
+   쪽 안의 #링크는 그 자리로 스크롤만 하고, http(s)/mailto 는 새 탭으로 열고, 그 밖의 링크(상대 경로 등)는 막는다. */
+const HTML_LINK_FIX='<script>document.addEventListener("click",function(e){var a=e.target&&e.target.closest&&e.target.closest("a[href]");if(!a)return;var h=a.getAttribute("href")||"";'
+ +'if(h.charAt(0)==="#"){e.preventDefault();var id=h.slice(1);try{id=decodeURIComponent(id)}catch(x){}var el=id?(document.getElementById(id)||document.getElementsByName(id)[0]):document.body;if(el&&el.scrollIntoView)el.scrollIntoView();return}'
+ +'if(/^(https?:|mailto:)/i.test(h)){a.target="_blank";a.rel="noopener noreferrer";return}e.preventDefault()},true)<\/script>';
+function htmlLinkFix(h){ const i=h.lastIndexOf("</body>"); return i<0?h+HTML_LINK_FIX:h.slice(0,i)+HTML_LINK_FIX+h.slice(i); }
 function tagBarFill(){ const t=$("#tags"); if(document.activeElement===t) return; t.value=cur&&ws[cur]!==undefined?parseTags(ws[cur]).tags.join(" "):""; t.disabled=!cur||!EXT.test(cur); }
 $("#tags").addEventListener("change",()=>{ if(!cur) return; const tags=$("#tags").value.split(/[\s,]+/).filter(Boolean).map(w=>w.startsWith("#")?w:"#"+w);
   ws[cur]=setTags(ws[cur],tags); ta.value=ws[cur]; paint(); refresh(); touch(); });
@@ -1104,7 +1110,7 @@ async function act(kind){
     if(kind==="tex"){ const r=await runTool("ndhmd4tex.py",["--syncinfo",root],root); setRun(r); issuePanel("tex 변환 · "+root,r,"산출물은 .tex과 .nmdsync입니다."+(window.LITE?"":" PDF 컴파일은 로컬 에이전트가 합니다(설정에서 연결 후 'PDF 컴파일').")+"");
       $("#texOut").textContent=r.tex??"(tex이 만들어지지 않았습니다)"; }
     if(kind==="html"){ const r=await runTool("ndhmd2html.py",["--toc","--title-block",root],root); issuePanel("HTML 변환 · "+root,r);
-      setRun(r); if(r.html){ let h=inlineImages(r.html); if(r.css) h=h.replace(/<link[^>]*_simple\.css"[^>]*>/,"<style>"+r.css.replace(/<\/style/gi,"<\\/style")+"</style>"); $("#htmlFrame").srcdoc=h; } }
+      setRun(r); if(r.html){ let h=inlineImages(r.html); if(r.css) h=h.replace(/<link[^>]*_simple\.css"[^>]*>/,"<style>"+r.css.replace(/<\/style/gi,"<\\/style")+"</style>"); $("#htmlFrame").srcdoc=htmlLinkFix(h); } }
     if(py) setEngine("변환 엔진 준비됨","ready");
   }catch(e){ $("#pLog").innerHTML='<div class="sum bad">엔진 오류</div>'+logOut(String(e&&e.stack||e)); showPane("pLog"); setEngine("변환 엔진 오류","fail"); }
   busy(false);
