@@ -702,7 +702,15 @@ function openFile(n,line){
   $("#curname").textContent=n; paint(); refresh(); saveSoon();
   if(line){ const ls=ws[n].split("\n"); let off=0; for(let i=0;i<line-1&&i<ls.length;i++) off+=ls[i].length+1;
     ta.focus(); ta.setSelectionRange(off,off+(ls[line-1]||"").length);
-    const lh=parseFloat(getComputedStyle(ta).lineHeight)||24; ta.scrollTop=Math.max(0,(line-4)*lh); syncScroll(); statusPos(); }
+    revealLine(line); statusPos(); }
+}
+/* 줄 번호의 "보이는 위치"로 스크롤한다. 긴 줄은 화면에서 여러 줄로 접히므로 줄 수 x 줄 높이로는 맞지 않는다.
+   아래층(#hl)에 그려진 그 줄의 실제 위치를 재서 위에서 30% 쯤에 오게 한다. */
+function revealLine(line){
+  syncScroll();                                   // 스크롤바 폭을 맞춰 접힘이 같게 한다
+  const el=$("#hlin").children[line-1]; if(!el) return;
+  const rel=el.getBoundingClientRect().top-$("#hlin").getBoundingClientRect().top;
+  ta.scrollTop=Math.max(0,rel+10-ta.clientHeight*0.3); syncScroll();
 }
 function tagBarFill(){ const t=$("#tags"); if(document.activeElement===t) return; t.value=cur&&ws[cur]!==undefined?parseTags(ws[cur]).tags.join(" "):""; t.disabled=!cur||!EXT.test(cur); }
 $("#tags").addEventListener("change",()=>{ if(!cur) return; const tags=$("#tags").value.split(/[\s,]+/).filter(Boolean).map(w=>w.startsWith("#")?w:"#"+w);
