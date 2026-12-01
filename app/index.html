@@ -181,6 +181,7 @@ dialog .btns{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
     <details class="menu" id="mImport"><summary>가져오기 ▾</summary><div class="pop">
       <button data-act="impFiles">파일 선택… (원고·그림·zip)</button>
       <button data-act="impFolder">폴더 선택…</button>
+      <button class="fullonly" data-act="impHwpx">hwpx 불러오기… (작업공간을 비우고 새로 시작)</button>
       <div class="hint">창에 끌어다 놓아도 됩니다. zip은 풀어서 넣습니다.</div>
     </div></details>
     <details class="menu" id="mExport"><summary>내보내기 ▾</summary><div class="pop">
@@ -203,7 +204,7 @@ dialog .btns{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
       <div id="agStat" class="agstat">아직 연결하지 않았습니다.</div>
       <div class="hint">에이전트가 이 페이지를 직접 내줬다면(<code>--app</code>) 주소와 코드는 자동으로 채워집니다. 다른 곳에서 연 페이지라면 에이전트를 <code>--origin</code>으로 시작해야 합니다.</div>
     </div></details>
-    <input id="fileIn" type="file" multiple accept=".md,.nmd,.mmd,.txt,.bib,.yaml,.yml,.zip,.png,.jpg,.jpeg,.gif,.webp,.svg,.svgz,.bmp,.pdf" hidden>
+    <input id="fileIn" type="file" multiple accept=".md,.nmd,.mmd,.txt,.bib,.yaml,.yml,.zip,.png,.jpg,.jpeg,.gif,.webp,.svg,.svgz,.bmp,.pdf,.hwpx" hidden>
     <input id="dirIn" type="file" webkitdirectory multiple hidden>
     <button id="bMerge" title="책 전체의 {{}}를 풀어 하나의 md로 합쳐 봅니다">한 개 파일로 합치기</button>
   </div>
@@ -823,6 +824,7 @@ async function expandZip(item,report){
   catch(e){ report.skipped.push(item.path+" — "+e.message); return {items:[],strip:false}; }
 }
 async function ingest(sets){
+  { const hx=sets.flatMap(s=>s.items).find(x=>/\.hwpx$/i.test(x.path)); if(hx){ await hxImport(hx,sets.reduce((a,s)=>a+s.items.length,0)-1); return; } }   // hwpx 는 따로 다룬다
   const report={added:0,over:[],skipped:[],notes:[],zips:[]};
   // 1. zip을 풀어 세트로 만든다
   const all=[];
@@ -997,6 +999,7 @@ def _run(cmd, *a, **k):
     return _real_run(cmd, *a, **k)
 shutil.which = _which; subprocess.run = _run
 def run_tool(script, args):
+    if '/tools' not in sys.path: sys.path.insert(0, '/tools')
     os.chdir('/work'); out = io.StringIO(); old = (sys.stdout, sys.stderr, sys.argv); code = 0
     sys.stdout = out; sys.stderr = out
     try:
@@ -1010,6 +1013,14 @@ def run_tool(script, args):
     finally:
         sys.stdout, sys.stderr, sys.argv = old
     return json.dumps({'code': code, 'out': out.getvalue()})
+def hx_run(args):
+    for m in ('hwpeq', 'hwpeq_tables', 'hwpx2tblr'): sys.modules.pop(m, None)
+    return run_tool('hwpx2ndhmd.py', args)
+def listfiles():
+    out = []
+    for root, _, fs in os.walk('/work'):
+        for f in fs: out.append(os.path.relpath(os.path.join(root, f), '/work'))
+    return json.dumps(out)
 def setres(files):
     d = json.loads(files)
     shutil.rmtree('/resources', ignore_errors=True)
@@ -1739,6 +1750,92 @@ const ED_ITEMS=[
     if(document.activeElement!==ta) return;
     e.preventDefault(); keys[e.code]();
   });
+})();
+
+/* ===== hwpx 불러오기 =====
+   hwpx2ndhmd(순수 파이썬, 변환기 네 파일)를 처음 쓸 때만 사이트에서 받아 이 브라우저에 보관하고, 브라우저 안(Pyodide)에서
+   손대지 않고 돌린다. 결과는 작업공간을 비우고 main.md 와 그림으로 새로 시작한다. 한글 파일은 서버로 가지 않는다. */
+const HX_HOME="https://xltxlvr.github.io/ndhmdwriter-webapp/hwpx/";
+let HX={ver:null,from:null,files:null}, hxBusy=false;
+async function hxCacheLoad(){ try{ const db=await idb(); const v=await new Promise(r=>{ const q=db.transaction("kv").objectStore("kv").get("hwpx"); q.onsuccess=()=>r(q.result||null); q.onerror=()=>r(null); }); if(v&&v.files&&Object.keys(v.files).length) HX=v; }catch(e){} }
+async function hxCacheSave(){ try{ const db=await idb(); db.transaction("kv","readwrite").objectStore("kv").put(HX,"hwpx"); }catch(e){} }
+async function hxFetch(){
+  const bases=[], q=new URLSearchParams(location.search).get("hwpx");
+  if(q) bases.push(new URL(q,location.href).href.replace(/\/?$/,"/"));
+  bases.push(new URL("../hwpx/",location.href).href, HX_HOME);
+  const errs=[];
+  for(const b of bases){
+    try{
+      const r=await fetch(b+"manifest.json",{cache:"no-cache"}); if(!r.ok) throw new Error("manifest.json "+r.status);
+      const m=await r.json(); if(!m||!Array.isArray(m.files)||!m.files.every(f=>/^[A-Za-z0-9_]+\.py$/.test(f))) throw new Error("manifest.json 형식 오류");
+      const files={};
+      for(const f of m.files){ const x=await fetch(b+f); if(!x.ok) throw new Error(f+" HTTP "+x.status); files[f]=await x.text(); }
+      if(!files["hwpx2ndhmd.py"]) throw new Error("hwpx2ndhmd.py 가 없습니다");
+      HX={ver:m.version,from:b,files}; await hxCacheSave(); return;
+    }catch(e){ errs.push(b+" → "+(e&&e.message||e)); }
+  }
+  throw new Error(errs.join("\n"));
+}
+async function hxEnsure(force){ if(!HX.files) await hxCacheLoad(); if(force||!HX.files) await hxFetch(); }
+/* 옵션 창. 취소하면 null */
+function hxDialog(name){
+  return new Promise(res=>{
+    const dlg=document.createElement("dialog"); dlg.className="asdlg";
+    const sel=(id,label,opts)=>'<label style="display:block;margin:7px 0"><span style="font-size:12px;color:var(--dim)">'+label+'</span><select id="'+id+'" style="display:block;width:100%;margin-top:3px;padding:4px 6px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:inherit;font:inherit">'+opts.map(o=>'<option value="'+o[0]+'">'+o[1]+'</option>').join("")+'</select></label>';
+    const chk=(id,label)=>'<label style="display:block;margin:5px 0"><input type="checkbox" id="'+id+'"> '+label+'</label>';
+    dlg.innerHTML='<h3>hwpx 불러오기</h3><div class="note"><b>'+esc(name)+'</b><br>지금의 작업공간을 <b>비우고</b> 이 문서로 새로 시작합니다(main.md와 그림).</div>'
+      +sel("hxTable","표",[["auto","자동 (단순 표는 파이프 표, 병합 칸은 grid 표, 안 되면 tabularray)"],["pipe","파이프 표만"],["grid","모두 grid 표"],["tblr","모두 tabularray"]])
+      +sel("hxHead","제목(헤딩) 판정",[["auto","개요 스타일 + 번호 머리표 추정"],["style","개요 스타일만"],["none","헤딩을 만들지 않음"]])
+      +chk("hxNotes","각주·미주를 본문 끝에 평문단으로 모음 (각주 마크업이 말썽일 때)")+chk("hxBreak","한글의 강제 줄바꿈을 살림")
+      +'<div class="note" style="margin-top:8px">변환기 hwpx2ndhmd <span id="hxVer"></span> · <button id="hxRe" type="button" style="font-size:12px">최신으로 다시 받기</button> <span id="hxReMsg"></span></div>'
+      +'<div class="asbtns"><button data-a="cancel">취소</button><button data-a="ok" class="primary">변환</button></div>';
+    document.body.appendChild(dlg);
+    const ver=()=>{ dlg.querySelector("#hxVer").textContent=HX.ver||"?"; }; ver();
+    let out=null;
+    dlg.querySelector("#hxRe").onclick=async()=>{ const m=dlg.querySelector("#hxReMsg"); m.textContent="받는 중…"; try{ await hxFetch(); ver(); m.textContent="받았습니다."; }catch(e){ m.textContent="실패: "+String(e.message||e).split("\n")[0]; } };
+    dlg.addEventListener("click",e=>{ const a=e.target.dataset&&e.target.dataset.a; if(a==="cancel") dlg.close(); if(a==="ok"){ out={table:dlg.querySelector("#hxTable").value,headings:dlg.querySelector("#hxHead").value,notesAtEnd:dlg.querySelector("#hxNotes").checked,keepBreaks:dlg.querySelector("#hxBreak").checked}; dlg.close(); } });
+    dlg.addEventListener("close",()=>{ dlg.remove(); res(out); });
+    dlg.showModal();
+  });
+}
+const HX_OUTIMG=/\.(png|jpe?g|gif|webp|bmp|svg|pdf|tiff?)$/i;
+async function hxImport(item,extra){
+  if(window.LITE){ flash("맛보기에서는 hwpx 불러오기를 쓸 수 없습니다. 전체 기능으로 여십시오.",7000); return; }
+  if(hxBusy) return; hxBusy=true;
+  const name=item.path.split("/").pop();
+  try{
+    if(item.size>MAXFILE){ flash("파일이 너무 큽니다(최대 "+(MAXFILE>>20)+"MB).",6000); return; }
+    flash("hwpx 변환기를 준비하는 중…",3000);
+    try{ await hxEnsure(false); }
+    catch(e){ const ui=logPanel("hwpx 변환기를 받지 못했습니다"); ui.sum.className="sum bad"; ui.pre.textContent=String(e.message||e)+"\n\n[웹] 처음 한 번은 사이트에서 변환기(hwpx2ndhmd)를 받아 와야 합니다. 인터넷 연결을 확인하거나, 나중에 다시 시도하십시오."; flash("hwpx 변환기를 받지 못했습니다.",7000); return; }
+    const o=await hxDialog(name); if(!o) return;
+    if(dirtySince){
+      const v=await ask("지금 작업공간에는 내보내지 않은 수정이 있습니다. hwpx 불러오기는 작업공간을 비우고 새로 시작하므로 지금 있는 원고와 그림이 모두 사라지고 되돌릴 수 없습니다.\n먼저 zip으로 내보내시겠습니까?",[{v:"cancel",label:"취소"},{v:"export",label:"먼저 내보내기"},{v:"go",label:"비우고 불러오기",primary:true}]);
+      if(v==="export"){ actions.expZip(); return; } if(v!=="go") return;
+    }
+    const ui=logPanel("hwpx 불러오기 · "+name+" 변환 중…"); setEngine("hwpx 변환 중…");
+    await initEngine();
+    const bytes=await item.get(), g=py.globals;
+    g.get("reset")("{}"); py.FS.mkdirTree("/tools"); py.FS.writeFile("/work/in.hwpx",bytes);
+    for(const [n,t] of Object.entries(HX.files)) py.FS.writeFile("/tools/"+n,t);
+    const args=["in.hwpx","-o","main.md","--no-inkscape","--no-imagemagick","--env-in-preamble","--table",o.table,"--headings",o.headings];
+    if(o.notesAtEnd) args.push("--notes-at-end"); if(o.keepBreaks) args.push("--keep-linebreaks");
+    const r=JSON.parse(g.get("hx_run")(JSON.stringify(args)));
+    const md=g.get("read")("main.md");
+    if(r.code!==0||md==null){ ui.sum.className="sum bad"; ui.sum.textContent="hwpx 불러오기 실패 · "+name+" — 작업공간은 그대로입니다."; ui.pre.textContent=r.out; flash("hwpx를 변환하지 못했습니다.",6000); return; }
+    const imgs={}; let n=0;
+    for(const p of JSON.parse(g.get("listfiles")())){ if(p==="in.hwpx"||p==="main.md"||!HX_OUTIMG.test(p)) continue; imgs[p]=py.FS.readFile("/work/"+p); n++; }
+    ws={"main.md":md}; bin=imgs; lastRun={}; slotsClearBook(); renderImages(); openFile("main.md"); touch(); ta.focus();
+    ui.sum.className="sum ok"; ui.sum.textContent="hwpx 불러오기 완료 · "+name+" → main.md"+(n?" + 그림 "+n+"개":"");
+    ui.pre.textContent=r.out+(extra?"\n[웹] 함께 놓은 다른 파일 "+extra+"개는 가져오지 않았습니다(hwpx는 한 번에 하나, 작업공간을 비우고 시작합니다).\n":"")+"\n[웹] 그림이 아닌 부산물(서체 보고서 등)은 보관하지 않았습니다. 필요하면 hwpx2ndhmd를 따로 설치해 쓰십시오.\n";
+    flash("hwpx를 불러왔습니다.",5000);
+  }catch(e){ const ui=logPanel("hwpx 불러오기 실패"); ui.sum.className="sum bad"; ui.pre.textContent=String(e&&e.stack||e); flash("hwpx 불러오기에 실패했습니다.",6000); }
+  finally{ hxBusy=false; if(py) setEngine("변환 엔진 준비됨","ready"); }
+}
+(function(){
+  const inp=document.createElement("input"); inp.type="file"; inp.accept=".hwpx"; inp.hidden=true; inp.id="hxIn"; document.body.appendChild(inp);
+  inp.onchange=async e=>{ const f=e.target.files[0]; e.target.value=""; if(f) await hxImport(fileToItem(f),0); };
+  actions.impHwpx=()=>inp.click();
 })();
 
 /* ===== PDF 보기: PDF.js(CDN)로 쪽을 직접 그린다 — 클릭 좌표를 알아야 synctex 되짚기를 할 수 있다 ===== */
