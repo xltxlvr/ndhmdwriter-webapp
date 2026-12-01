@@ -75,7 +75,9 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:240px minmax(320px,1
 #hl .l{position:relative;min-height:1.65em}
 #hl .l::before{counter-increment:ln;content:counter(ln);position:absolute;left:-46px;width:34px;text-align:right;color:var(--mark);font-size:12px}
 #ta{background:transparent;color:transparent;caret-color:var(--ink);resize:none;outline:none;overflow:auto;scrollbar-width:thin}
-#ta::selection{background:var(--sel);color:transparent}
+/* 글자는 아래층(#hl)에 그려져 있으므로 선택 배경은 반투명이어야 글자가 비친다 */
+#ta::selection{background:rgba(111,177,224,.32);background:color-mix(in srgb,var(--accent) 32%,transparent);color:transparent}
+#ta::-moz-selection{background:rgba(111,177,224,.32);color:transparent}
 .s-fm{color:var(--dim)} .s-fmk{color:var(--dim);font-weight:700}
 .s-h{color:var(--head);font-weight:700}
 .s-fence,.s-code{background:var(--code)}
