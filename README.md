@@ -2,6 +2,8 @@
 
 [ndhmdWriter](https://github.com/xltxlvr/ndhmdwriter)와 비슷한 일을 브라우저에서 하는 웹앱입니다. ndhmd4tex(.tex 변환)과 ndhmd2html(HTML 변환)이 브라우저 안에서 그대로 돌아가고, PDF는 내 컴퓨터의 로컬 에이전트가 만듭니다.
 
+* https://xltxlvr.github.io/ndhmdwriter-webapp/
+
 ## 꼭 알아 두십시오
 
 1. **PDF 만들기(LaTeX 컴파일)에는 내 컴퓨터에 TeX Live(또는 MiKTeX)가 설치되어 있어야 합니다.** 브라우저만으로는 PDF를 만들 수 없습니다. 로컬 에이전트(`agent/ndhmd-agent.mjs`, Node.js 18 이상)가 `latexmk`로 컴파일합니다. 자세한 것은 [agent/README.md](agent/README.md)를 보십시오.
