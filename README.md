@@ -2,8 +2,6 @@
 
 [ndhmdWriter](https://github.com/xltxlvr/ndhmdwriter)와 비슷한 일을 브라우저에서 하는 웹앱입니다. ndhmd4tex(.tex 변환)과 ndhmd2html(HTML 변환)이 브라우저 안에서 그대로 돌아가고, PDF는 내 컴퓨터의 로컬 에이전트가 만듭니다.
 
-* https://xltxlvr.github.io/ndhmdwriter-webapp/
-
 ## 꼭 알아 두십시오
 
 1. **PDF 만들기(LaTeX 컴파일)에는 내 컴퓨터에 TeX Live(또는 MiKTeX)가 설치되어 있어야 합니다.** 브라우저만으로는 PDF를 만들 수 없습니다. 로컬 에이전트(`agent/ndhmd-agent.mjs`, Node.js 18 이상)가 `latexmk`로 컴파일합니다. 자세한 것은 [agent/README.md](agent/README.md)를 보십시오.
@@ -26,3 +24,7 @@
 - ndhmd4tex으로 .tex 변환, ndhmd2html로 HTML 변환
 - 원고·그림·zip 올리기, zip으로 내보내기
 - 한글 문서(.hwpx) 불러오기 — **전체 기능에서만**. 작업공간을 비우고 새로 시작합니다.
+
+## 맛보기의 HTML→PDF
+
+맛보기에는 PDF 컴파일이 없는 대신 **HTML→PDF** 단추가 있습니다. LaTeX를 거치지 않고 HTML을 브라우저의 인쇄 기능("PDF로 저장")으로 PDF로 만드므로, PDF와 원고의 서로 찾기가 되지 않고 모르는 문단·글자 모양은 구현되지 않습니다. 제대로 된 조판 결과는 전체 기능의 PDF 컴파일을 쓰십시오.
