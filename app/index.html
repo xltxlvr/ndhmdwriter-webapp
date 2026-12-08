@@ -1347,7 +1347,7 @@ async function resFetchDist(force){
       const m=await r.json(); if(!m||!Array.isArray(m.files)) throw new Error("manifest.json 형식 오류");
       if(!force&&RS.distVer===m.version&&Object.keys(RS.dist).length){ resErr=""; return "cache"; }
       const files={}, bad=[];
-      await Promise.all(m.files.filter(f=>resOkPath(f.path)).map(async f=>{ try{ const x=await fetch(b+f.path.split("/").map(encodeURIComponent).join("/")); if(!x.ok) throw new Error("HTTP "+x.status); files[f.path]=await x.text(); }catch(e){ bad.push(f.path+" ("+(e&&e.message||e)+")"); } }));
+      await Promise.all(m.files.filter(f=>resOkPath(f.path)).map(async f=>{ try{ const x=await fetch(b+f.path.split("/").map(encodeURIComponent).join("/")+"?v="+encodeURIComponent(m.version),{cache:force?"reload":"no-cache"}); if(!x.ok) throw new Error("HTTP "+x.status); const tx=await x.text(); const nb=new TextEncoder().encode(tx).length; if(typeof f.size==="number"&&f.size>0&&(nb===0||Math.abs(nb-f.size)>3)) throw new Error("크기가 맞지 않음(받은 것 "+nb+"바이트, manifest "+f.size+"바이트)"); files[f.path]=tx; }catch(e){ bad.push(f.path+" ("+(e&&e.message||e)+")"); } }));
       if(bad.length) throw new Error("파일 "+bad.length+"개를 받지 못함: "+bad.slice(0,6).join(", ")+(bad.length>6?" 외":""));
       RS.dist=files; RS.distVer=m.version; RS.distFrom=b; resErr=""; return "fetched";
     }catch(e){ errs.push(b+" → "+(e&&e.message||e)); }
@@ -1393,7 +1393,7 @@ function resList(map,del){
     const k=(del?"u:":"d:")+n;
     const a=document.createElement("a"); a.href="#"; a.textContent=(resView.has(k)?"▾ ":"▸ ")+n; a.title="클릭하면 내용을 보여 줍니다"; a.onclick=e=>{ e.preventDefault(); resView.has(k)?resView.delete(k):resView.add(k); renderRes(); };
     row.appendChild(a);
-    const sz=document.createElement("span"); sz.className="ressz"; sz.textContent=(map[n].length/1024).toFixed(1)+" KB"; row.appendChild(sz);
+    const sz=document.createElement("span"); sz.className="ressz"; sz.textContent=(new TextEncoder().encode(map[n]).length)+" B"; if(!map[n].length) sz.style.color="#c33"; row.appendChild(sz);
     if(del){ const b=document.createElement("button"); b.textContent="삭제"; b.onclick=()=>{ delete RS.user[n]; resView.delete(k); resSave(); renderRes(); }; row.appendChild(b); }
     wrap.appendChild(row);
     if(resView.has(k)){
