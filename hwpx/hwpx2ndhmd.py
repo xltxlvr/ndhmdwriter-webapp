@@ -12,7 +12,7 @@ import xml.etree.ElementTree as ET
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hwpeq
 
-__version__ = '0.0.60'
+__version__ = '0.0.61'
 
 PN = 'http://www.hancom.co.kr/hwpml/2011/paragraph'
 HN = 'http://www.hancom.co.kr/hwpml/2011/head'
@@ -982,6 +982,7 @@ def heading_candidates(ctx, paras, body_size):
         if visible_len(t) <= ctx.a.heading_maxlen: score += 1
         if not re.search(r'(다|요|까|죠)\s*[.?!]?$|[.?!:;,]$', t): score += 1
         if '\n' in text: score -= 2
+        if (i == 0 or not paras[i - 1][1].strip()) and (i == len(paras) - 1 or not paras[i + 1][1].strip()): score += 1     # 위아래가 빈 문단이면 번호 목록(다음 줄이 바로 이어짐)이 아니라 제목일 가능성이 크다
         if score >= ctx.a.heading_threshold:
             cand[i] = dict(kind=k, size=pr['size'], bold=pr['bold'], score=score)
     # 번호 종류별로 묶어 (글자 크기, 굵기) 가 큰 쪽이 상위 수준
@@ -1252,7 +1253,9 @@ def convert(path, a):
         m = ctx.smap.get(name, '__none__')
         if name in SKIP_STYLES:
             role = ('plain',) if False else ('plain',)
-        if lvl:
+        if lvl and a.outline_as == 'list' and text.strip():
+            role = ('li', min(lvl, 6)); ctx.stats['outline_li'] += 1
+        elif lvl:
             role = ('h', min(6, lvl + a.heading_base - 1)); ctx.stats['h_style'] += 1
         elif isinstance(m, str) and m.startswith('heading:'):
             role = ('h', int(m.split(':')[1]))
@@ -1303,6 +1306,10 @@ def convert(path, a):
             parts = [('t', pref[i] + ' ')] + list(parts); text = pref[i] + ' ' + text
         txt = normalize_para_text(text, ctx.a.keep_linebreaks).strip()
         blocks = [s for k, s in parts if k == 'b']
+        if role[0] == 'li' and txt:                             # 개요 문단을 번호 목록으로 (--outline-as list). 수준마다 네 칸 들여 쓴다
+            flush(); out.append('\x06' + '    ' * (role[1] - 1) + '1. ' + ' '.join(txt.split()))
+            for b in blocks: emit(('plain',), b)
+            continue
         if role[0] == 'h' and txt:
             htxt, refs = pull_note_refs(txt)
             if not htxt.strip(): htxt, refs = txt, []              # 각주만 있는 제목은 그대로
@@ -1334,6 +1341,11 @@ def convert(path, a):
     if ctx.endnotes and a.endnotes == 'collect':
         out.append(a.endnote_break)
         out.extend(endnotes_md(ctx))
+    merged = []                                                   # 이웃한 목록 항목은 빈 줄 없이 한 덩어리로
+    for x in out:
+        if x.startswith('\x06') and merged and merged[-1].startswith('\x06'): merged[-1] += '\n' + x[1:]
+        else: merged.append(x)
+    out = [x[1:] if x.startswith('\x06') else x for x in merged]
     md = re.sub(r'\n{3,}', '\n\n', '\n\n'.join(x for x in out)).strip() + '\n'
     md = split_links(md)
     md = render_marks(md, ctx)
@@ -1657,8 +1669,10 @@ def main():
     ap.add_argument('input'); ap.add_argument('-o', '--output')
     ap.add_argument('--headings', choices=['auto', 'style', 'none'], default='auto',
                     help='style: 개요 스타일만 / auto: 개요 스타일 + 번호 머리표 휴리스틱 / none')
+    ap.add_argument('--outline-as', choices=['heading', 'list'], default='heading',
+                    help="개요 1·2… 스타일(개요 수준) 문단을 heading: # 제목 으로(기본) / list: 번호 목록(수준별 들여쓰기)으로")
     ap.add_argument('--heading-base', type=int, default=1, help='가장 높은 헤딩 수준 (기본 1)')
-    ap.add_argument('--heading-threshold', type=int, default=5, help='자동 추정 점수 문턱 (최대 7)')
+    ap.add_argument('--heading-threshold', type=int, default=5, help='자동 추정 점수 문턱 (최대 8)')
     ap.add_argument('--heading-maxlen', type=int, default=40)
     ap.add_argument('--style-map', help='JSON: {"스타일 이름": "환경이름" | "heading:2" | null}')
     ap.add_argument('--env-names', choices=['romanize', 'keep'], default='romanize',

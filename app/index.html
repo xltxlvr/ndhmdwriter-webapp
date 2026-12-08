@@ -1833,6 +1833,7 @@ function hxDialog(name){
     dlg.innerHTML='<h3>hwpx 불러오기</h3><div class="note"><b>'+esc(name)+'</b><br>지금의 작업공간을 <b>비우고</b> 이 문서로 새로 시작합니다(main.md와 그림).</div>'
       +sel("hxTable","표",[["auto","자동 (단순 표는 파이프 표, 병합 칸은 grid 표, 안 되면 tabularray)"],["pipe","파이프 표만"],["grid","모두 grid 표"],["tblr","모두 tabularray"]])
       +sel("hxHead","제목(헤딩) 판정",[["auto","개요 스타일 + 번호 머리표 추정"],["style","개요 스타일만"],["none","헤딩을 만들지 않음"]])
+      +sel("hxOutline","개요 스타일(개요 1·2…) 문단을",[["heading","제목으로 (기본)"],["list","수준별 번호 목록으로"]])
       +sel("hxGeo","판형(용지 크기·여백) 넣기",[["","넣지 않음"],["oblivoir","oblivoir (\\usefapapersize)"],["geometry","geometry (\\geometry)"]])
       +chk("hxNotes","각주·미주를 본문 끝에 평문단으로 모음 (각주 마크업이 말썽일 때)")+chk("hxBreak","한글의 강제 줄바꿈을 살림")
       +'<div class="note" style="margin-top:8px">변환기 hwpx2ndhmd <span id="hxVer"></span> · <button id="hxRe" type="button" style="font-size:12px">최신으로 다시 받기</button> <span id="hxReMsg"></span></div>'
@@ -1841,7 +1842,7 @@ function hxDialog(name){
     const ver=()=>{ dlg.querySelector("#hxVer").textContent=HX.ver||"?"; }; ver();
     let out=null;
     dlg.querySelector("#hxRe").onclick=async()=>{ const m=dlg.querySelector("#hxReMsg"); m.textContent="받는 중…"; try{ await hxFetch(); ver(); m.textContent="받았습니다."; }catch(e){ m.textContent="실패: "+String(e.message||e).split("\n")[0]; } };
-    dlg.addEventListener("click",e=>{ const a=e.target.dataset&&e.target.dataset.a; if(a==="cancel") dlg.close(); if(a==="ok"){ out={table:dlg.querySelector("#hxTable").value,headings:dlg.querySelector("#hxHead").value,notesAtEnd:dlg.querySelector("#hxNotes").checked,keepBreaks:dlg.querySelector("#hxBreak").checked,geo:dlg.querySelector("#hxGeo").value}; dlg.close(); } });
+    dlg.addEventListener("click",e=>{ const a=e.target.dataset&&e.target.dataset.a; if(a==="cancel") dlg.close(); if(a==="ok"){ out={table:dlg.querySelector("#hxTable").value,headings:dlg.querySelector("#hxHead").value,notesAtEnd:dlg.querySelector("#hxNotes").checked,keepBreaks:dlg.querySelector("#hxBreak").checked,geo:dlg.querySelector("#hxGeo").value,outline:dlg.querySelector("#hxOutline").value}; dlg.close(); } });
     dlg.addEventListener("close",()=>{ dlg.remove(); res(out); });
     dlg.showModal();
   });
@@ -1867,7 +1868,7 @@ async function hxImport(item,extra){
     g.get("reset")("{}"); py.FS.mkdirTree("/tools"); py.FS.writeFile("/work/in.hwpx",bytes);
     for(const [n,t] of Object.entries(HX.files)) py.FS.writeFile("/tools/"+n,t);
     const args=["in.hwpx","-o","main.md","--no-inkscape","--no-imagemagick","--env-in-preamble","--table",o.table,"--headings",o.headings];
-    if(o.notesAtEnd) args.push("--notes-at-end"); if(o.keepBreaks) args.push("--keep-linebreaks"); if(o.geo) args.push("--geo",o.geo);
+    if(o.notesAtEnd) args.push("--notes-at-end"); if(o.keepBreaks) args.push("--keep-linebreaks"); if(o.geo) args.push("--geo",o.geo); if(o.outline==="list") args.push("--outline-as","list");
     const r=JSON.parse(g.get("hx_run")(JSON.stringify(args)));
     const md=g.get("read")("main.md");
     if(r.code!==0||md==null){ ui.sum.className="sum bad"; ui.sum.textContent="hwpx 불러오기 실패 · "+name+" — 작업공간은 그대로입니다."; ui.pre.textContent=r.out; flash("hwpx를 변환하지 못했습니다.",6000); return; }
