@@ -28,3 +28,11 @@
 ## 맛보기의 HTML→PDF
 
 맛보기에는 PDF 컴파일이 없는 대신 **HTML→PDF** 단추가 있습니다. LaTeX를 거치지 않고 HTML을 브라우저의 인쇄 기능("PDF로 저장")으로 PDF로 만드므로, PDF와 원고의 서로 찾기가 되지 않고 모르는 문단·글자 모양은 구현되지 않습니다. 제대로 된 조판 결과는 전체 기능의 PDF 컴파일을 쓰십시오.
+
+## 배포할 때 꼭 확인할 것: `.nojekyll`
+
+저장소 **루트에 빈 `.nojekyll` 파일**이 있어야 합니다. 없으면 GitHub Pages가 Jekyll을 돌리는데, Jekyll은 맨 앞이 `---`로 시작하는 파일(`resources/`의 `articlelike.nmd`, `oblivoirbook.nmd`, `extra/defaultnoto.nmd`, `beamer/beamermd.nmd` 등)을 "머리말이 있는 페이지"로 보고 머리말을 떼어 낸 본문만 내보냅니다. 본문이 없으므로 **0바이트 파일**이 내려오고, 웹앱에서는 `setup:`을 적어도 `class`가 들어오지 않아 `\documentclass{book}`이 나옵니다. GitHub의 저장소 화면에서는 파일이 멀쩡해 보이므로 알아채기 어렵습니다.
+
+- `.`으로 시작하는 파일은 macOS Finder에서 숨김 파일이라 복사·압축 해제 때 빠지기 쉽습니다. 터미널에서 `touch .nojekyll && git add .nojekyll` 하거나, GitHub 웹의 [Add file ▸ Create new file]에서 이름을 `.nojekyll`로 만드십시오.
+- 웹앱 0.7.11부터는 자원을 받을 때 크기를 `resources/manifest.json`과 견주어, 다르면 [자원] 탭에 파일별로 "크기가 맞지 않음(받은 것 N바이트, manifest M바이트)"이라고 알려 줍니다.
+
