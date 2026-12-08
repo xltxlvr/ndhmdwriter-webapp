@@ -208,7 +208,7 @@ dialog .btns{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
       <div id="agStat" class="agstat">아직 연결하지 않았습니다.</div>
       <div class="hint">에이전트가 이 페이지를 직접 내줬다면(<code>--app</code>) 주소와 코드는 자동으로 채워집니다. 다른 곳에서 연 페이지라면 에이전트를 <code>--origin</code>으로 시작해야 합니다.</div>
     </div></details>
-    <input id="fileIn" type="file" multiple accept=".md,.nmd,.mmd,.txt,.bib,.yaml,.yml,.zip,.png,.jpg,.jpeg,.gif,.webp,.svg,.svgz,.bmp,.pdf,.hwpx" hidden>
+    <input id="fileIn" type="file" multiple accept=".md,.nmd,.mmd,.txt,.bib,.yaml,.yml,.zip,.png,.jpg,.jpeg,.gif,.webp,.tif,.tiff,.svg,.svgz,.bmp,.pdf,.hwpx" hidden>
     <input id="dirIn" type="file" webkitdirectory multiple hidden>
     <button id="bMerge" title="책 전체의 {{}}를 풀어 하나의 md로 합쳐 봅니다">한 개 파일로 합치기</button>
   </div>
@@ -472,7 +472,7 @@ let ws = {}, bin = {}, cur = null, idx = null, lastRun = {};
 let lastExport = null, dirtySince = false;
 const ENGINES = {xelatex:"-pdfxe", lualatex:"-pdflua", pdflatex:"-pdf"};
 let settings = {engine:"xelatex"};
-const IMG = /\.(png|jpe?g|gif|webp|svgz?|bmp|pdf)$/i, MAXFILE = 50*1024*1024;
+const IMG = /\.(png|jpe?g|gif|webp|tiff?|svgz?|bmp|pdf)$/i, MAXFILE = 50*1024*1024;
 const flash = (t, ms=4000) => { $("#msg").textContent = t; clearTimeout(flash.t); flash.t = setTimeout(()=>{$("#msg").textContent="";}, ms); };
 
 /* ===== 예제 작업공간 ===== */
@@ -746,8 +746,9 @@ $("#bNew").onclick=()=>{ const n=uniq("새 원고.md"); ws[n]="# 새 원고\n\n"
 function setRun(r){
   if(lastRun.stem!==r.stem) lastRun={stem:r.stem};
   ["tex","sync","html","css"].forEach(k=>{ if(r[k]!=null) lastRun[k]=r[k]; });
+  if(r.gen&&r.tex!=null) lastRun.gen=r.gen;   // gif·webp·tiff → PNG 변환본(컴파일 때 에이전트로 보냄)
 }
-function mimeOf(n){ const e=(n.match(/\.([^.]+)$/)||[])[1]; return ({png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",gif:"image/gif",webp:"image/webp",svg:"image/svg+xml",bmp:"image/bmp",pdf:"application/pdf"})[(e||"").toLowerCase()]||"application/octet-stream"; }
+function mimeOf(n){ const e=(n.match(/\.([^.]+)$/)||[])[1]; return ({png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",gif:"image/gif",webp:"image/webp",tif:"image/tiff",tiff:"image/tiff",svg:"image/svg+xml",bmp:"image/bmp",pdf:"application/pdf"})[(e||"").toLowerCase()]||"application/octet-stream"; }
 function b64(u8){ let s=""; for(let i=0;i<u8.length;i+=0x8000) s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000)); return btoa(s); }
 /* 그림 경로를 작업공간의 bin 열쇠로 푼다. {{}}로 끌어온 하위 폴더 원고는 그림 경로가 그 원고 폴더 기준이어서
    "../img/a.png"나 "a.png"처럼 나오므로, 정확히 맞는 것이 없으면 ./ ../를 걷어낸 꼴로 끝이 맞는 그림을 찾는다(가장 얕은 것). */
@@ -934,10 +935,10 @@ function renderImages(){
   const names=Object.keys(bin).sort(), el=$("#pImg"); $("#tImg").textContent="그림"+(names.length?" ("+names.length+")":"");
   el.innerHTML="";
   const refs=new Set(); Object.keys(ws).filter(n=>EXT.test(n)).forEach(n=>{ scanLines(ws[n]).forEach(r=>{ if(r.kind!=="text") return; let m; const re=/!\[[^\]]*\]\(([^)\s]+)/g; while((m=re.exec(r.L))) if(!/^(https?:|data:|#)/i.test(m[1])) refs.add(m[1].replace(/^\.\//,"")); }); });
-  if(!names.length){ el.innerHTML='<div class="note">올린 그림이 없습니다. "가져오기"나 끌어놓기로 png·jpg·gif·webp·svg·pdf를 올리면 HTML 미리보기에 그림이 보입니다. zip이나 폴더로 올리면 하위 폴더 경로가 그대로 유지됩니다.</div>'; }
+  if(!names.length){ el.innerHTML='<div class="note">올린 그림이 없습니다. "가져오기"나 끌어놓기로 png·jpg·gif·webp·tiff·svg·pdf를 올리면 HTML 미리보기에 그림이 보입니다. zip이나 폴더로 올리면 하위 폴더 경로가 그대로 유지됩니다.</div>'; }
   else { const g=document.createElement("div"); g.className="imgs";
     names.forEach(n=>{ const f=document.createElement("figure"); let th;
-      if(/\.pdf$/i.test(n)) th='<div class="ph">PDF</div>'; else { const u=URL.createObjectURL(new Blob([bin[n]],{type:mimeOf(n)})); imgUrls.push(u); th='<img alt="" src="'+u+'">'; }
+      if(/\.pdf$/i.test(n)) th='<div class="ph">PDF</div>'; else if(/\.tiff?$/i.test(n)) th='<div class="ph">TIFF</div>'; else { const u=URL.createObjectURL(new Blob([bin[n]],{type:mimeOf(n)})); imgUrls.push(u); th='<img alt="" src="'+u+'">'; }
       f.innerHTML=th+'<figcaption>'+esc(n)+'<br><span class="badge">'+(bin[n].length/1024).toFixed(bin[n].length<10240?1:0)+' KB</span></figcaption>';
       const b=document.createElement("button"); b.textContent="삭제"; b.onclick=async()=>{ if(await ask(n+" 을(를) 지웁니다.",[{v:"cancel",label:"취소"},{v:"ok",label:"지우기",primary:true}])==="ok"){ delete bin[n]; renderImages(); touch(); } };
       f.appendChild(b); g.appendChild(f); }); el.appendChild(g); }
@@ -1085,9 +1086,17 @@ function initEngine(){
   })().catch(e=>{ setEngine("변환 엔진을 불러오지 못했습니다","fail"); pyReady=null; throw e; });
   return pyReady;
 }
+/* gif·webp·tiff 는 LaTeX 이 못 읽으므로 ndhmd4tex 이 Pillow 로 PNG(첫 프레임)로 바꾼다. Pillow 는 그런 그림이 있을 때 처음 한 번만 받는다. */
+const NEEDS_PIL=/\.(gif|webp|tiff?)$/i, GEN_IMG=/-(gif|webp|tiff?)\.png$/i; let pilState=0;
+async function ensurePillow(){
+  if(pilState||!Object.keys(bin).some(n=>NEEDS_PIL.test(n))) return;
+  pilState=1; flash("gif·webp·tiff 그림을 바꾸기 위해 Pillow를 받는 중입니다(처음 한 번만)…",9000);
+  try{ await py.loadPackage("pillow"); pilState=2; }catch(e){ pilState=0; flash("Pillow를 받지 못했습니다. gif·webp·tiff 그림은 PDF 컴파일에서 빠집니다: "+(e&&e.message||e),9000); }
+}
 async function runTool(script,args,root){
   await initEngine();
   const files={}; Object.keys(ws).forEach(k=>files[k]=ws[k]);
+  if(script==="ndhmd4tex.py") await ensurePillow();
   const g=py.globals; g.get("reset")(JSON.stringify(files));
   for(const [k,v] of Object.entries(bin)){ const d=k.split("/").slice(0,-1).join("/"); if(d) py.FS.mkdirTree("/work/"+d); py.FS.writeFile("/work/"+k,v); }
   g.get("setres")(JSON.stringify(resPayload()));
@@ -1095,7 +1104,8 @@ async function runTool(script,args,root){
   r.out=r.out.replace(/^(\[ndhmd\]\s*)변환: (.+?) -> (.+?-svgz?\.pdf) \(inkscape\)$/gm,"$1[웹] SVG 그림 $2 은(는) PDF 컴파일 때 로컬 에이전트가 $3 로 바꿉니다. (tex 파일만 받아 직접 컴파일할 때는 SVG를 PDF로 바꿔 그 이름으로 두십시오.)");
   if(!RS.on&&/(setup|매핑) 파일을 찾을 수 없습니다/.test(r.out)) r.out+="\n[웹] 배포 리소스가 연결되어 있지 않습니다. '자원' 탭에서 연결하거나, 그 파일을 올려 주십시오.\n";
   const stem=root.replace(/\.[^.]+$/,""); const rd=n=>g.get("read")(n)??null;
-  return {...r,tex:rd(stem+".tex"),sync:rd(stem+".nmdsync"),html:rd(stem+".html"),css:rd(stem+"_simple.css"),stem};
+  const gen={}; if(script==="ndhmd4tex.py"){ try{ for(const n of JSON.parse(g.get("listfiles")())) if(GEN_IMG.test(n)&&!(n in bin)) gen[n]=py.FS.readFile("/work/"+n); }catch(e){} }
+  return {...r,gen,tex:rd(stem+".tex"),sync:rd(stem+".nmdsync"),html:rd(stem+".html"),css:rd(stem+"_simple.css"),stem};
 }
 function logOut(t){ return '<pre class="out">'+esc(t)+'</pre>'; }
 function parseIssues(out){
@@ -1209,6 +1219,7 @@ async function agentBootstrap(){
 function buildCompileBody(texText,stem){
   const files=[{path:stem+".tex",b64:b64(enc8.encode(texText))}];
   for(const n of Object.keys(bin).sort()) files.push({path:n,b64:b64(bin[n])});
+  const gen=(lastRun&&lastRun.gen)||{}; for(const n of Object.keys(gen).sort()) if(!(n in bin)) files.push({path:n,b64:b64(gen[n])});   // gif·webp·tiff → PNG(ndhmd4tex이 Pillow로 만든 것)
   const seen=new Set(files.map(f=>f.path.toLowerCase())); const ex=resCompileFiles(texText);
   for(const n of Object.keys(ex).sort()) if(!seen.has(n.toLowerCase())){ seen.add(n.toLowerCase()); files.push({path:n,b64:b64(enc8.encode(ex[n]))}); }
   return JSON.stringify({version:1,root:bookRoot(cur),stem,engine:settings.engine,latexmk:[ENGINES[settings.engine],"-interaction=nonstopmode","-synctex=1"],texFile:stem+".tex",files});
