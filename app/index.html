@@ -1119,7 +1119,9 @@ async function act(kind){
   busy(true); setEngine("변환 중…");
   try{
     if(kind==="lint"){ const r=await runTool("ndhmd4tex.py",["--lint",root],root); issuePanel("마크업 점검 · "+root,r); }
-    if(kind==="tex"){ const r=await runTool("ndhmd4tex.py",["--syncinfo",root],root); setRun(r); issuePanel("tex 변환 · "+root,r,"산출물은 .tex과 .nmdsync입니다."+(window.LITE?"":" PDF 컴파일은 로컬 에이전트가 합니다(설정에서 연결 후 'PDF 컴파일').")+"");
+    if(kind==="tex"){ const r=await runTool("ndhmd4tex.py",["--syncinfo",root],root); setRun(r);
+      let dg=""; try{ const m=await runTool("ndhmd4tex.py",["--dump-meta",root],root); const L=m.out.split("\n"); const ch=L.find(x=>/^#\s*(setup 체인|ndhmd-default\.nmd 을 찾지|--default 로 지정한)/.test(x.replace(/^\[ndhmd\]\s*/,""))); const cl=L.map(x=>x.replace(/^\[ndhmd\]\s*/,"")).find(x=>/^class:/.test(x)); dg=(ch?ch.replace(/^\[ndhmd\]\s*/,"").replace(/^#\s*/,"")+" · ":"설정 머리말(setup)이 적용되지 않았습니다 · ")+(cl?cl.trim():"class: (없음 → book)"); }catch(e){}
+      r.out+=(dg?"\n[웹] 적용된 설정: "+dg+"\n":""); issuePanel("tex 변환 · "+root,r,"산출물은 .tex과 .nmdsync입니다."+(window.LITE?"":" PDF 컴파일은 로컬 에이전트가 합니다(설정에서 연결 후 'PDF 컴파일').")+"");
       $("#texOut").textContent=r.tex??"(tex이 만들어지지 않았습니다)"; }
     if(kind==="html"){ const r=await runTool("ndhmd2html.py",["--toc","--title-block",root],root); issuePanel("HTML 변환 · "+root,r);
       setRun(r); if(r.html){ let h=inlineImages(r.html); if(r.css) h=h.replace(/<link[^>]*_simple\.css"[^>]*>/,"<style>"+r.css.replace(/<\/style/gi,"<\\/style")+"</style>"); $("#htmlFrame").srcdoc=htmlLinkFix(h); } }
