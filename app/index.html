@@ -1120,8 +1120,9 @@ async function act(kind){
   try{
     if(kind==="lint"){ const r=await runTool("ndhmd4tex.py",["--lint",root],root); issuePanel("마크업 점검 · "+root,r); }
     if(kind==="tex"){ const r=await runTool("ndhmd4tex.py",["--syncinfo",root],root); setRun(r);
-      let dg=""; try{ const m=await runTool("ndhmd4tex.py",["--dump-meta",root],root); const L=m.out.split("\n"); const ch=L.find(x=>/^#\s*(setup 체인|ndhmd-default\.nmd 을 찾지|--default 로 지정한)/.test(x.replace(/^\[ndhmd\]\s*/,""))); const cl=L.map(x=>x.replace(/^\[ndhmd\]\s*/,"")).find(x=>/^class:/.test(x)); dg=(ch?ch.replace(/^\[ndhmd\]\s*/,"").replace(/^#\s*/,"")+" · ":"설정 머리말(setup)이 적용되지 않았습니다 · ")+(cl?cl.trim():"class: (없음 → book)"); }catch(e){}
-      r.out+=(dg?"\n[웹] 적용된 설정: "+dg+"\n":""); issuePanel("tex 변환 · "+root,r,"산출물은 .tex과 .nmdsync입니다."+(window.LITE?"":" PDF 컴파일은 로컬 에이전트가 합니다(설정에서 연결 후 'PDF 컴파일').")+"");
+      let dg=""; try{ const m=await runTool("ndhmd4tex.py",["--dump-meta",root],root); window.__dm=m.out; const L=m.out.split("\n"); const ch=L.find(x=>/^#\s*(setup 체인|ndhmd-default\.nmd 을 찾지|--default 로 지정한)/.test(x.replace(/^\[ndhmd\]\s*/,""))); const cl=L.map(x=>x.replace(/^\[ndhmd\]\s*/,"")).find(x=>/^class:/.test(x)); dg=(ch?ch.replace(/^\[ndhmd\]\s*/,"").replace(/^#\s*/,"")+" · ":"설정 머리말(setup)이 적용되지 않았습니다 · ")+(cl?cl.trim():"class: (없음 → book)"); }catch(e){}
+      const raw=n=>{ const s=RS.dist[n]; return s==null?"(없음)":s.length+"자, 앞 24자="+JSON.stringify(s.slice(0,24))+", CR "+(s.match(/\r/g)||[]).length+"개"; };
+      r.out+=(dg?"\n[웹] 적용된 설정: "+dg+"\n":"")+(window.__dm?"\n[웹] --dump-meta 출력:\n"+window.__dm.replace(/\n+$/,"")+"\n":"")+"\n[웹] 배포 리소스 articlelike.nmd: "+raw("articlelike.nmd")+"\n[웹] 배포 리소스 extra/defaultnoto.nmd: "+raw("extra/defaultnoto.nmd")+"\n"; issuePanel("tex 변환 · "+root,r,"산출물은 .tex과 .nmdsync입니다."+(window.LITE?"":" PDF 컴파일은 로컬 에이전트가 합니다(설정에서 연결 후 'PDF 컴파일').")+"");
       $("#texOut").textContent=r.tex??"(tex이 만들어지지 않았습니다)"; }
     if(kind==="html"){ const r=await runTool("ndhmd2html.py",["--toc","--title-block",root],root); issuePanel("HTML 변환 · "+root,r);
       setRun(r); if(r.html){ let h=inlineImages(r.html); if(r.css) h=h.replace(/<link[^>]*_simple\.css"[^>]*>/,"<style>"+r.css.replace(/<\/style/gi,"<\\/style")+"</style>"); $("#htmlFrame").srcdoc=htmlLinkFix(h); } }
@@ -1390,12 +1391,17 @@ function resList(map,del){
   for(const n of names){
     const row=document.createElement("div"); row.className="resrow";
     const k=(del?"u:":"d:")+n;
-    const a=document.createElement("a"); a.href="#"; a.textContent=n; a.title="내용 보기"; a.onclick=e=>{ e.preventDefault(); resView.has(k)?resView.delete(k):resView.add(k); renderRes(); };
+    const a=document.createElement("a"); a.href="#"; a.textContent=(resView.has(k)?"▾ ":"▸ ")+n; a.title="클릭하면 내용을 보여 줍니다"; a.onclick=e=>{ e.preventDefault(); resView.has(k)?resView.delete(k):resView.add(k); renderRes(); };
     row.appendChild(a);
     const sz=document.createElement("span"); sz.className="ressz"; sz.textContent=(map[n].length/1024).toFixed(1)+" KB"; row.appendChild(sz);
     if(del){ const b=document.createElement("button"); b.textContent="삭제"; b.onclick=()=>{ delete RS.user[n]; resView.delete(k); resSave(); renderRes(); }; row.appendChild(b); }
     wrap.appendChild(row);
-    if(resView.has(k)){ const p=document.createElement("pre"); p.className="out"; p.style.maxHeight="240px"; p.textContent=map[n].slice(0,20000)+(map[n].length>20000?"\n…":""); wrap.appendChild(p); }
+    if(resView.has(k)){
+      const s=map[n], cr=(s.match(/\r/g)||[]).length, bom=s.charCodeAt(0)===0xFEFF, tab=(s.match(/\t/g)||[]).length, nb=(s.match(/\u00a0/g)||[]).length;
+      const inf=document.createElement("div"); inf.className="note"; inf.style.margin="2px 0"; inf.textContent=s.length+"자 · "+(s.split("\n").length)+"줄 · CR "+cr+"개 · 탭 "+tab+"개"+(nb?" · 줄바꿈 없는 공백 "+nb+"개":"")+(bom?" · 맨 앞에 BOM":"")+(Object.keys(map).length&&!del?" · 위치 /resources/dist/"+n:" · 위치 /resources/user/"+n); wrap.appendChild(inf);
+      const p=document.createElement("pre"); p.className="out"; p.style.maxHeight="320px"; p.style.userSelect="text";
+      const vis=x=>x.replace(/\r/g,"␍").replace(/\t/g,"→   ").replace(/\u00a0/g,"⍽").replace(/\ufeff/g,"⟨BOM⟩");
+      p.textContent=vis(s.slice(0,20000))+(s.length>20000?"\n…":""); wrap.appendChild(p); }
   }
   return wrap;
 }
