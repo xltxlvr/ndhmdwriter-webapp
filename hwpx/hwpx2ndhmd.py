@@ -12,7 +12,7 @@ import xml.etree.ElementTree as ET
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hwpeq
 
-__version__ = '0.0.61'
+__version__ = '0.0.62'
 
 PN = 'http://www.hancom.co.kr/hwpml/2011/paragraph'
 HN = 'http://www.hancom.co.kr/hwpml/2011/head'
@@ -1243,6 +1243,21 @@ def convert(path, a):
     if a.headings == 'auto' and not has_outline:      # 개요 스타일이 있는 문서는 그것을 믿고 추정은 끈다
         cand = heading_candidates(ctx, [(p, t, None) for p, t, _ in info], body_size)
 
+    # 문서의 본문 스타일: 글자 수가 가장 많은 스타일이 전체 글자의 절반 가까이(기본 40%) 이상이면 그 문서의 '바탕글' 구실을 하는 것이니 환경으로 옮기지 않는다
+    body_styles = set()
+    if a.body_style != 'none':
+        cnt = collections.Counter()
+        for (p, text, parts) in info:
+            n = len(text.strip())
+            if n: cnt[ctx.style_name(p)] += n
+        tot = sum(cnt.values())
+        if a.body_style != 'auto': body_styles = {a.body_style}
+        elif tot:
+            nm, n = cnt.most_common(1)[0]
+            if nm and nm not in PLAIN_STYLES and nm not in SKIP_STYLES and nm not in ctx.smap and not OUTLINE_RE.match(nm) and not TITLE_RE.search(nm) and n / tot >= a.body_ratio:
+                body_styles = {nm}; ctx.stats['body_style'] += 1
+                ctx.warn.append('스타일 %r 이(가) 본문 글자의 %d%% 를 차지해 문서의 본문 스타일로 보고 환경으로 옮기지 않았습니다 (끄려면 --body-style none, 비율은 --body-ratio)' % (nm, round(100 * n / tot)))
+
     # 각 문단의 역할 결정: ('h', level) / ('env', name) / ('plain',) / ('skip',)
     roles = []
     for i, (p, text, parts) in enumerate(info):
@@ -1264,7 +1279,7 @@ def convert(path, a):
         elif isinstance(m, str) and m != '__none__':
             role = ('env', m)
             if not re.fullmatch(r'[A-Za-z]+', m): ctx.warn.append('--style-map 의 환경 이름 %r 은 글자(A-Z, a-z)만으로 되어 있지 않아 ndhmd4tex이 처리하지 못합니다.' % m)
-        elif name not in PLAIN_STYLES and name not in SKIP_STYLES and name:
+        elif name not in PLAIN_STYLES and name not in SKIP_STYLES and name not in body_styles and name:
             if a.headings != 'none' and TITLE_RE.search(name) and text.strip():
                 role = ('h', a.heading_base); ctx.stats['h_name'] += 1
             else:
@@ -1671,6 +1686,9 @@ def main():
                     help='style: 개요 스타일만 / auto: 개요 스타일 + 번호 머리표 휴리스틱 / none')
     ap.add_argument('--outline-as', choices=['heading', 'list'], default='heading',
                     help="개요 1·2… 스타일(개요 수준) 문단을 heading: # 제목 으로(기본) / list: 번호 목록(수준별 들여쓰기)으로")
+    ap.add_argument('--body-style', default='auto', metavar='auto|none|이름',
+                    help="문서의 본문 스타일(환경으로 옮기지 않을 스타일). auto: 글자가 가장 많은 스타일이 --body-ratio 이상이면 그것 / none: 찾지 않음 / 스타일 이름: 그 스타일")
+    ap.add_argument('--body-ratio', type=float, default=0.4, help='--body-style auto 의 문턱: 전체 본문 글자 중 비율 (기본 0.4)')
     ap.add_argument('--heading-base', type=int, default=1, help='가장 높은 헤딩 수준 (기본 1)')
     ap.add_argument('--heading-threshold', type=int, default=5, help='자동 추정 점수 문턱 (최대 8)')
     ap.add_argument('--heading-maxlen', type=int, default=40)
