@@ -69,8 +69,26 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:240px minmax(320px,1
 .drawfoot{display:flex;flex-wrap:wrap;gap:6px;padding:6px 8px;border-top:1px solid var(--line)}
 /* 편집창 */
 #edwrap{position:relative;flex:1;min-height:0;background:var(--bg)}
-#hl,#ta{position:absolute;inset:0;margin:0;border:0;padding:10px 14px 10px 56px;font:15px/1.65 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;tab-size:4}
+#fl,#hl,#ta{position:absolute;inset:0;margin:0;border:0;padding:10px 14px 10px 56px;font:15px/1.65 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;tab-size:4}
 #hl{overflow:hidden;pointer-events:none;color:var(--ink);counter-reset:ln}
+#fl{overflow:hidden;pointer-events:none;color:transparent}
+#fl .in{will-change:transform}
+#fl mark{background:color-mix(in srgb,#f2c200 38%,transparent);color:transparent;border-radius:2px}
+#fl mark.cur{background:color-mix(in srgb,#ff8a00 62%,transparent);outline:1px solid #ff8a00}
+#edwrap{position:relative}
+#fdbar{position:absolute;top:6px;right:18px;z-index:5;max-width:calc(100% - 36px);background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;box-shadow:0 4px 18px rgba(0,0,0,.22);padding:6px 8px;font-size:12.5px}
+#fdbar[hidden]{display:none}
+#fdbar .fdrow{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:2px 0}
+#fdbar .fdrow[hidden]{display:none}
+#fdbar input[type=text],#fdbar input:not([type]){flex:1 1 150px;min-width:110px;padding:4px 7px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:inherit;font:inherit}
+#fdbar input.none{border-color:var(--err)}
+#fdbar button{padding:3px 8px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:inherit;font:inherit;cursor:pointer}
+#fdbar button:hover{background:var(--sel)}
+#fdbar label{display:inline-flex;align-items:center;gap:2px;cursor:pointer;color:var(--dim)}
+#fdbar label:has(input:checked){color:var(--accent);font-weight:600}
+#fdbar .fdcnt{min-width:3.2em;text-align:right;color:var(--dim)}
+#fdbar .fderr{color:var(--err);font-size:12px}
+#fdbar .fderr:empty{display:none}
 #hl .in{will-change:transform}
 #hl .l{position:relative;min-height:1.65em}
 #hl .l::before{counter-increment:ln;content:counter(ln);position:absolute;left:-46px;width:34px;text-align:right;color:var(--mark);font-size:12px}
@@ -236,7 +254,7 @@ dialog .btns{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
   </section>
   <section class="col" aria-label="편집창">
     <h2 id="curname">(열린 파일 없음)</h2>
-    <div id="edwrap"><div id="hl"><div class="in" id="hlin"></div></div><textarea id="ta" spellcheck="false" aria-label="원고 편집"></textarea></div>
+    <div id="edwrap"><div id="fl"><div class="in" id="flin"></div></div><div id="hl"><div class="in" id="hlin"></div></div><textarea id="ta" spellcheck="false" aria-label="원고 편집"></textarea></div>
     <div id="tagbar"><label for="tags">태그</label><input id="tags" placeholder="#초고 #검토필요  (파일 끝 주석 &lt;!--TAGS: …--&gt;에 저장됩니다)"></div>
     <div id="status"><span id="pos">1행 1열</span><span id="env"></span><span class="sp"></span><span id="msg"></span></div>
   </section>
@@ -679,11 +697,13 @@ function paint(){
   const ta=$("#ta"), rows=scanLines(ta.value);
   $("#hlin").innerHTML=rows.map(r=>'<div class="l">'+hlLine(r)+'</div>').join("");
   syncScroll(); statusPos();
+  if(window.findOn) fdRefresh(true);
 }
 function syncScroll(){
   const ta=$("#ta"), hl=$("#hl");
   hl.style.paddingRight=(14+ta.offsetWidth-ta.clientWidth)+"px";
   $("#hlin").style.transform="translateY("+(-ta.scrollTop)+"px)";
+  const fl=$("#fl"); if(fl){ fl.style.paddingRight=hl.style.paddingRight; $("#flin").style.transform="translateY("+(-ta.scrollTop)+"px)"; }
 }
 function statusPos(){
   const ta=$("#ta"), v=ta.value, p=ta.selectionStart, before=v.slice(0,p), line=before.split("\n").length, col=p-before.lastIndexOf("\n");
@@ -1798,6 +1818,140 @@ const ED_ITEMS=[
     e.preventDefault(); keys[e.code]();
   });
 })();
+
+/* ===== 찾기/바꾸기 (편집창) =====
+   편집창은 투명한 <textarea>(#ta) 아래에 색칠한 층(#hl)을 겹친 구조라 브라우저 찾기가 잘 맞지 않는다.
+   그래서 앱 안의 막대로 찾고, 일치한 곳은 같은 글꼴·여백의 층(#fl, #hl 아래)에 <mark>로 칠한다.
+   바꾸기는 execCommand("insertText")로 해서 실행 취소(Ctrl+Z)가 된다. */
+const FD={on:false,rep:false,m:[],cur:-1,sel:null,bar:null};
+function fdOpts(){ return {cs:$("#fdCase").checked,word:$("#fdWord").checked,re:$("#fdRe").checked,insel:$("#fdSel").checked}; }
+function fdRegex(q,o){
+  if(!q) return null;
+  let src=o.re?q:q.replace(/[.*+?^${}()|[\]\\\/-]/g,"\\$&");
+  if(o.word) src="(?<![\\p{L}\\p{N}_])(?:"+src+")(?![\\p{L}\\p{N}_])";
+  try{ return new RegExp(src,"gum"+(o.cs?"":"i")); }
+  catch(e1){ try{ if(o.word) throw e1; return new RegExp(src,"gm"+(o.cs?"":"i")); }catch(e2){ throw e1; } }
+}
+function fdSearch(){
+  const q=$("#fdQ").value, o=fdOpts(), v=ta.value; FD.m=[]; $("#fdErr").textContent="";
+  let re; try{ re=fdRegex(q,o); }catch(e){ $("#fdErr").textContent="정규식 오류: "+String(e.message||e).replace(/^Invalid regular expression:\s*/,""); return; }
+  if(!re) return;
+  let m, n=0;
+  while((m=re.exec(v))&&n<20000){
+    if(m[0]===""){ re.lastIndex++; continue; }
+    if(!o.insel||!FD.sel||(m.index>=FD.sel[0]&&m.index+m[0].length<=FD.sel[1])) { FD.m.push({i:m.index,l:m[0].length,g:[...m]}); n++; }
+  }
+}
+function fdPaint(){
+  const fl=$("#flin"); if(!fl) return;
+  if(!FD.on||!FD.m.length){ fl.innerHTML=""; return; }
+  const v=ta.value; let h="", p=0;
+  FD.m.forEach((x,k)=>{ h+=esc(v.slice(p,x.i))+'<mark'+(k===FD.cur?' class="cur"':'')+'>'+esc(v.slice(x.i,x.i+x.l))+'</mark>'; p=x.i+x.l; });
+  fl.innerHTML=h+esc(v.slice(p))+"\n"; syncScroll();
+}
+function fdCount(){
+  const q=$("#fdQ").value, e=$("#fdErr").textContent;
+  $("#fdCnt").textContent=e?"":(!q?"":(FD.m.length?(FD.cur+1)+"/"+FD.m.length+(FD.m.length>=20000?"+":""):"없음"));
+  $("#fdQ").classList.toggle("none",!!q&&!e&&!FD.m.length);
+}
+function fdReveal(){
+  const mk=$("#flin mark.cur"); if(!mk) return;
+  syncScroll();
+  const r=mk.getBoundingClientRect(), t=ta.getBoundingClientRect(), pad=30;
+  if(r.top<t.top+pad||r.bottom>t.bottom-pad) ta.scrollTop=Math.max(0,ta.scrollTop+(r.top-t.top)-ta.clientHeight*0.3);
+  syncScroll();
+}
+function fdGo(dir,keepCur){
+  if(!FD.m.length){ FD.cur=-1; fdPaint(); fdCount(); return; }
+  if(!keepCur||FD.cur<0||FD.cur>=FD.m.length){
+    const p=dir<0?ta.selectionStart:ta.selectionEnd; let k=-1;
+    if(dir>0){ k=FD.m.findIndex(x=>x.i>=p); if(k<0) k=0; } else { for(let j=FD.m.length-1;j>=0;j--) if(FD.m[j].i+FD.m[j].l<=p){ k=j; break; } if(k<0) k=FD.m.length-1; }
+    FD.cur=k;
+  }
+  fdPaint(); fdCount(); fdReveal();
+}
+function fdStep(dir){
+  if(!FD.m.length) return;
+  FD.cur=(FD.cur+dir+FD.m.length)%FD.m.length;
+  const x=FD.m[FD.cur]; ta.setSelectionRange(x.i,x.i+x.l); statusPos(); fdPaint(); fdCount(); fdReveal();
+}
+function fdRefresh(fromInput){
+  if(!FD.on) return;
+  const keep=FD.cur>=0&&FD.m[FD.cur]?FD.m[FD.cur].i:-1;
+  fdSearch();
+  if(fromInput&&keep>=0&&FD.m.length){ let k=FD.m.findIndex(x=>x.i>=keep); FD.cur=k<0?FD.m.length-1:k; fdPaint(); fdCount(); }
+  else fdGo(1,false);
+}
+function fdExpand(x,rep,o){
+  if(!o.re) return rep;
+  return rep.replace(/\$(\$|&|\d{1,2}|<[^>]+>)/g,(s,k)=>k==="$"?"$":k==="&"?x.g[0]:/^\d/.test(k)?(x.g[+k]??""):(x.g.groups&&x.g.groups[k.slice(1,-1)])??"");
+}
+function fdInsert(a,b,text){          /* 실행 취소가 되도록 편집창에 넣는다 */
+  const act=document.activeElement; ta.focus(); ta.setSelectionRange(a,b);
+  if(!document.execCommand("insertText",false,text)){ ta.setRangeText(text,a,b,"end"); ta.dispatchEvent(new Event("input",{bubbles:true})); }
+  if(act&&act!==ta&&act.focus) act.focus();
+}
+function fdReplaceOne(){
+  if(!FD.m.length) return; if(FD.cur<0) FD.cur=0;
+  const o=fdOpts(), x=FD.m[FD.cur], rep=fdExpand(x,$("#fdR").value,o);
+  fdInsert(x.i,x.i+x.l,rep);                     // input 이벤트 → paint → fdRefresh
+  fdSearch(); const k=FD.m.findIndex(y=>y.i>=x.i+rep.length); FD.cur=FD.m.length?(k<0?0:k):-1;
+  if(FD.cur>=0){ const y=FD.m[FD.cur]; ta.setSelectionRange(y.i,y.i+y.l); }
+  fdPaint(); fdCount(); fdReveal();
+}
+function fdReplaceAll(){
+  if(!FD.m.length) return; const o=fdOpts(), rep=$("#fdR").value, v=ta.value;
+  let out="", p=FD.m[0].i; const a=p, last=FD.m[FD.m.length-1], b=last.i+last.l, n=FD.m.length;
+  FD.m.forEach((x,k)=>{ out+=(k?v.slice(p,x.i):"")+fdExpand(x,rep,o); p=x.i+x.l; });
+  fdInsert(a,b,out);
+  if(FD.sel) FD.sel[1]+=out.length-(b-a);
+  fdSearch(); FD.cur=-1; fdPaint(); fdCount(); flash(n+"곳을 바꾸었습니다. 실행 취소(Ctrl+Z)로 되돌릴 수 있습니다.",4000);
+}
+function fdBuild(){
+  const d=document.createElement("div"); d.id="fdbar"; d.hidden=true; d.setAttribute("role","search");
+  d.innerHTML='<div class="fdrow"><input id="fdQ" placeholder="찾기" aria-label="찾을 말" spellcheck="false"><span id="fdCnt" class="fdcnt"></span>'
+   +'<button id="fdPrev" title="이전 (Shift+Enter)">▲</button><button id="fdNext" title="다음 (Enter)">▼</button>'
+   +'<label title="대소문자 구분"><input type="checkbox" id="fdCase"><span>Aa</span></label><label title="단어 단위"><input type="checkbox" id="fdWord"><span>단어</span></label>'
+   +'<label title="정규식 (바꾸는 쪽에서 $1, $&amp; 사용)"><input type="checkbox" id="fdRe"><span>.*</span></label><label title="선택한 범위 안에서만"><input type="checkbox" id="fdSel"><span>선택 범위</span></label>'
+   +'<button id="fdTog" title="바꾸기 (Ctrl+H)">바꾸기 ▾</button><button id="fdX" title="닫기 (Esc)">×</button></div>'
+   +'<div class="fdrow fdrep" hidden><input id="fdR" placeholder="바꿀 말" aria-label="바꿀 말" spellcheck="false"><button id="fdRep1">바꾸기</button><button id="fdRepAll">모두 바꾸기</button></div>'
+   +'<div id="fdErr" class="fderr"></div>';
+  $("#edwrap").appendChild(d); FD.bar=d;
+  const q=$("#fdQ"), r=$("#fdR");
+  q.addEventListener("input",()=>fdRefresh(false));
+  d.querySelectorAll('input[type=checkbox]').forEach(c=>c.addEventListener("change",()=>{
+    if(c.id==="fdSel"){ if(c.checked){ if(ta.selectionEnd>ta.selectionStart) FD.sel=[ta.selectionStart,ta.selectionEnd]; else { c.checked=false; flash("먼저 편집창에서 범위를 선택하십시오."); return; } } else FD.sel=null; }
+    fdRefresh(false); }));
+  $("#fdNext").onclick=()=>{ if(FD.cur<0) fdGo(1,false); fdStep(FD.cur<0?0:1); };
+  $("#fdPrev").onclick=()=>{ if(FD.cur<0) fdGo(-1,false); fdStep(FD.cur<0?0:-1); };
+  $("#fdX").onclick=fdClose; $("#fdTog").onclick=()=>fdRepToggle();
+  $("#fdRep1").onclick=fdReplaceOne; $("#fdRepAll").onclick=fdReplaceAll;
+  d.addEventListener("keydown",e=>{
+    if(e.key==="Escape"){ e.preventDefault(); fdClose(); }
+    else if(e.key==="Enter"&&e.target===q){ e.preventDefault(); if(FD.cur<0) fdGo(e.shiftKey?-1:1,false); else fdStep(e.shiftKey?-1:1); if(FD.cur<0&&FD.m.length) fdStep(0); }
+    else if(e.key==="Enter"&&e.target===r){ e.preventDefault(); fdReplaceOne(); }
+  });
+}
+function fdRepToggle(on){ FD.rep=on===undefined?!FD.rep:on; FD.bar.querySelector(".fdrep").hidden=!FD.rep; $("#fdTog").textContent=FD.rep?"바꾸기 ▴":"바꾸기 ▾"; }
+function fdOpen(rep){
+  if(!FD.bar) fdBuild();
+  const s=ta.value.slice(ta.selectionStart,ta.selectionEnd);
+  FD.on=true; window.findOn=true; FD.bar.hidden=false; if(rep!==undefined) fdRepToggle(rep);
+  if(s&&!/\n/.test(s)&&s.length<200){ $("#fdQ").value=s; }
+  const q=$("#fdQ"); q.focus(); q.select(); fdRefresh(false);
+}
+function fdClose(){ if(!FD.bar) return; FD.on=false; window.findOn=false; FD.bar.hidden=true; $("#flin").innerHTML=""; FD.m=[]; FD.cur=-1; FD.sel=null; $("#fdSel").checked=false; ta.focus(); }
+addEventListener("keydown",e=>{
+  const inBar=FD.bar&&FD.bar.contains(document.activeElement), inTa=document.activeElement===ta;
+  if(!inBar&&!inTa) return;
+  const mod=(e.ctrlKey||e.metaKey)&&!e.altKey, k=e.key.toLowerCase();
+  if(mod&&k==="f"){
+    if(FD.on&&document.activeElement===$("#fdQ")) return;          // 막대에서 한 번 더 누르면 브라우저 기본 찾기
+    e.preventDefault(); fdOpen(); }
+  else if(mod&&k==="h"){ e.preventDefault(); fdOpen(true); }
+  else if(e.key==="F3"&&FD.on){ e.preventDefault(); if(FD.cur<0) fdGo(1,false); else fdStep(e.shiftKey?-1:1); }
+  else if(e.key==="Escape"&&FD.on&&inTa){ fdClose(); }
+},true);
 
 /* ===== hwpx 불러오기 =====
    hwpx2ndhmd(순수 파이썬, 변환기 네 파일)를 처음 쓸 때만 사이트에서 받아 이 브라우저에 보관하고, 브라우저 안(Pyodide)에서
