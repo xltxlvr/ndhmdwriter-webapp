@@ -78,6 +78,7 @@ def _greek_u():
 
 GREEK_U = _greek_u()
 ELLIPSIS = {'\u2026': 'ldots', '\u22ef': 'cdots', '\u22ee': 'vdots', '\u22f1': 'ddots'}
+T[ORDER[0]].update({'+-': '\\pm ', '-+': '\\mp '})                       # 한글 수식 편집기는 +- 를 ±, -+ 를 ∓ 로 그린다
 SYMKEYS = sorted({k for t in ORDER for k in T[t] if not k[0].isalpha()}, key=lambda k: -len(k))   # '<=', '!=', '>>>' ...
 
 

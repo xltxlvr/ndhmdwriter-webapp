@@ -197,7 +197,7 @@ dialog .btns{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 </head>
 <body>
 <header>
-  <h1>ndhmd 웹 작업대</h1>
+  <h1>ndhmd 웹 작업대 <span id="appVer" style="font-size:11px;font-weight:400;color:var(--dim)">0.7.19</span></h1>
   <div class="grp">
     <button id="bNew">새 원고</button>
     <details class="menu" id="mImport"><summary>가져오기 ▾</summary><div class="pop">
@@ -1977,7 +1977,9 @@ async function hxFetch(){
   }
   throw new Error(errs.join("\n"));
 }
-async function hxEnsure(force){ if(!HX.files) await hxCacheLoad(); if(force||!HX.files) await hxFetch(); }
+/* 받아 둔 변환기가 있으면 받은 곳의 manifest 버전과 견주어, 다르면 새로 받는다. 오프라인 등으로 확인하지 못하면 받아 둔 것을 쓴다 */
+async function hxStale(){ try{ if(!HX.from) return true; const r=await fetch(HX.from+"manifest.json",{cache:"no-cache"}); if(!r.ok) return false; const m=await r.json(); return !!(m&&m.version&&m.version!==HX.ver); }catch(e){ return false; } }
+async function hxEnsure(force){ if(!HX.files) await hxCacheLoad(); if(force||!HX.files) return hxFetch(); if(await hxStale()){ try{ await hxFetch(); }catch(e){} } }
 /* 옵션 창. 취소하면 null */
 function hxDialog(name){
   return new Promise(res=>{
