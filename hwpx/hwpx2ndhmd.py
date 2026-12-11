@@ -12,7 +12,7 @@ import xml.etree.ElementTree as ET
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hwpeq
 
-__version__ = '0.0.63'
+__version__ = '0.0.66'
 
 PN = 'http://www.hancom.co.kr/hwpml/2011/paragraph'
 HN = 'http://www.hancom.co.kr/hwpml/2011/head'
@@ -827,10 +827,20 @@ def grid_table(ctx, t, rows):
 
 
 def eq_latex(script):
-    """hwpeq 변환. 환경(cases·matrix 등) 밖에 남은 줄바꿈(#)은 글 속 수식과 디스플레이 수식에서 컴파일을 깨므로 공백으로 바꾼다"""
-    m = hwpeq.convert(script or '')
+    """hwpeq 변환. 환경(cases·matrix 등) 밖에 남은 줄바꿈(#)은 그대로 두면 컴파일을 깨므로 gathered(정렬자 & 가 있으면 aligned) 환경으로 싼다"""
+    sc = script or ''
+    if '&' in sc and '#' in sc and not re.search(r'(?i)matrix|cases|eqalign|pile|choose|atop|substack', sc):
+        # 정렬자 &: 환경 밖의 줄바꿈 수식에서는 칸 나눔이 아니라 줄 정렬 위치다. 줄·칸 따로 변환해 & 를 그대로 둔다
+        ls = [x for x in (('&'.join(hwpeq.convert(c) for c in ln.split('&'))).strip() for ln in sc.split('#')) if x.strip('& ')]
+        if len(ls) > 1: return r'\begin{aligned}' + r'\\'.join(ls) + r'\end{aligned}'
+    m = hwpeq.convert(sc)
     if '\\\\' in m and '\\begin' not in m and not re.search(r'\\(?:substack|shortstack|genfrac)', m):
-        m = re.sub(r'\s+', ' ', re.sub(r'(?:\\\\)+', ' ', m)).strip()
+        ls = [re.sub(r'\s+', ' ', x).strip() for x in re.split(r'(?:\\\\)+', m)]
+        ls = [x for x in ls if x]
+        if len(ls) > 1:                                      # 한글의 # 줄바꿈: 여러 줄 수식으로 (amsmath). 정렬자 &(원문)가 있으면 aligned(줄마다 왼쪽), 없으면 gathered(가운데)
+            env = 'aligned' if '&' in (script or '') else 'gathered'
+            m = r'\begin{%s}' % env + r'\\'.join(('&' if env == 'aligned' else '') + x for x in ls) + r'\end{%s}' % env
+        else: m = ls[0] if ls else ''
     return m
 
 
