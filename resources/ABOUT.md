@@ -23,3 +23,8 @@
 `postit.yaml` ::  샘플의 postittest.md가 사용함. postit 패키지 활용.
 `lshort-ko_example.yaml` :: 샘풀의 lshort-ko_example.md가 사용. showexam 등.
 `amsthm.yaml` ::  `theorem`, `corollary`, `lemma`, and `proof`.
+
+## csl
+
+`ndhmd2typst`가 문헌목록을 만들기 위해 사용하는 스타일 파일
+

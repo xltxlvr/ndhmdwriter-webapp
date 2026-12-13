@@ -1,9 +1,9 @@
 {
- "version": "ffa386ff535a",
+ "version": "6780f4cfcc67",
  "files": [
   {
    "path": "ABOUT.md",
-   "size": 1113
+   "size": 1208
   },
   {
    "path": "articlelike.nmd",
@@ -12,6 +12,14 @@
   {
    "path": "beamer/beamermd.nmd",
    "size": 235
+  },
+  {
+   "path": "csl/ndhmd-alpha.csl",
+   "size": 2590
+  },
+  {
+   "path": "csl/ndhmd-numeric.csl",
+   "size": 2613
   },
   {
    "path": "example/lshort-ko_example.yaml",
@@ -56,6 +64,10 @@
   {
    "path": "oblivoirbook.nmd",
    "size": 330
+  },
+  {
+   "path": "rtl/konames.tex",
+   "size": 1792
   },
   {
    "path": "standard/article.nmd",

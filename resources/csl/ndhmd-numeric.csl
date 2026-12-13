@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0" demote-non-dropping-particle="never" default-locale="en-US">
+  <!-- 번호 방식([1]). 저자 사이에 and("와/과")를 넣지 않고 쉼표로 나열한다. ndhmd2typst 가 한국어 문서의 numeric 계열 스타일에 쓴다. -->
+  <info>
+    <title>ndhmd numeric (한국어 문헌용: 저자를 and 없이 나열)</title>
+    <id>http://www.zotero.org/styles/ndhmd-numeric</id>
+    <link href="http://www.zotero.org/styles/ndhmd-numeric" rel="self"/>
+    <category citation-format="numeric"/>
+    <updated>2026-12-11T00:00:00+00:00</updated>
+  </info>
+  <macro name="author">
+    <names variable="author">
+      <name delimiter=", "/>
+      <et-al/>
+    </names>
+  </macro>
+  <macro name="locator">
+    <group delimiter=" ">
+      <label variable="locator" form="short"/>
+      <text variable="locator"/>
+    </group>
+  </macro>
+  <macro name="pages">
+    <text variable="page"/>
+  </macro>
+  <macro name="source">
+    <choose>
+      <if type="article-journal article-magazine article-newspaper" match="any">
+        <group delimiter=", ">
+          <text variable="container-title" font-style="italic"/>
+          <group>
+            <text variable="volume"/>
+            <text variable="issue" prefix="(" suffix=")"/>
+            <text variable="page" prefix=":"/>
+          </group>
+        </group>
+      </if>
+      <else-if type="chapter paper-conference" match="any">
+        <group delimiter=", ">
+          <text term="in" text-case="capitalize-first" suffix=" "/>
+          <text variable="container-title" font-style="italic"/>
+          <text variable="page" prefix="pages "/>
+        </group>
+      </else-if>
+      <else>
+        <group delimiter=", ">
+          <text variable="publisher"/>
+          <text variable="publisher-place"/>
+        </group>
+      </else>
+    </choose>
+  </macro>
+  <citation collapse="citation-number">
+    <layout prefix="[" suffix="]" delimiter=", ">
+      <group delimiter=", ">
+        <text variable="citation-number"/>
+        <text macro="locator"/>
+      </group>
+    </layout>
+  </citation>
+  <bibliography entry-spacing="1" second-field-align="flush">
+    <layout>
+      <text variable="citation-number" prefix="[" suffix="]"/>
+      <group delimiter=". " suffix=".">
+        <text macro="author"/>
+        <text variable="title"/>
+        <group delimiter=", ">
+          <text macro="source"/>
+          <date variable="issued"><date-part name="year"/></date>
+        </group>
+      </group>
+    </layout>
+  </bibliography>
+</style>
