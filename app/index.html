@@ -193,11 +193,22 @@ dialog .btns{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
   #split{display:none}
   .col{border-right:0;border-bottom:1px solid var(--line)}
 }
+/* 서랍 감추기 */
+main.nodrawer>section:first-child{display:none}
+main.nodrawer{grid-template-columns:minmax(320px,1fr) 6px var(--rw,380px)}
+@media (max-width:900px){ main.nodrawer{grid-template-columns:1fr;grid-template-rows:minmax(300px,1fr) 320px} }
+/* 도구 창 감추기 */
+main.notools>#split,main.notools>section:last-child{display:none}
+main.notools{grid-template-columns:240px minmax(320px,1fr)}
+main.nodrawer.notools{grid-template-columns:minmax(320px,1fr)}
+@media (max-width:900px){ main.notools{grid-template-columns:1fr;grid-template-rows:200px minmax(300px,1fr)} main.nodrawer.notools{grid-template-columns:1fr;grid-template-rows:minmax(300px,1fr)} }
 </style>
 </head>
 <body>
 <header>
-  <h1>ndhmd 웹 작업대 <span id="appVer" style="font-size:11px;font-weight:400;color:var(--dim)">0.7.26</span></h1>
+  <button id="bDrawer" type="button" aria-pressed="true" title="서랍 보이기/감추기 (Ctrl+B, 맥은 ⌘B)">◧ 서랍</button>
+  <button id="bPanel" type="button" aria-pressed="true" title="오른쪽 도구 창 보이기/감추기 (Ctrl+Alt+B). 변환·점검 결과가 나오면 저절로 열립니다.">◨ 도구 창</button>
+  <h1>ndhmd 웹 작업대 <span id="appVer" style="font-size:11px;font-weight:400;color:var(--dim)">0.7.28</span></h1>
   <div class="grp">
     <button id="bNew">새 원고</button>
     <details class="menu" id="mImport"><summary>가져오기 ▾</summary><div class="pop">
@@ -1008,7 +1019,7 @@ $("#bMerge").onclick=()=>{
 };
 
 /* ===== 오른쪽 패널 탭 ===== */
-function showPane(id){ document.querySelectorAll(".tabs button").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.p===id))); document.querySelectorAll(".pane").forEach(p=>p.classList.toggle("on",p.id===id)); }
+function showPane(id){ if(settings.noTools) setTools(true,true); document.querySelectorAll(".tabs button").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.p===id))); document.querySelectorAll(".pane").forEach(p=>p.classList.toggle("on",p.id===id)); }
 document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>showPane(b.dataset.p));
 
 /* ===== 변환 엔진: Pyodide에 ndhmd4tex·ndhmd2html을 그대로 올린다 ===== */
@@ -2324,7 +2335,7 @@ pv.ro.observe($("#pdfScroll"));
 
 /* ===== 편집창 | 도구 창 분할선 ===== */
 const RW_DEF=380, RW_MIN=280;
-function rwMax(){ const m=$("main").getBoundingClientRect().width; return Math.max(RW_MIN,m-240-320-6); }
+function rwMax(){ const m=$("main").getBoundingClientRect().width; return Math.max(RW_MIN,m-($("main").classList.contains("nodrawer")?0:240)-320-6); }
 function setRw(px,save){ const v=Math.round(Math.max(RW_MIN,Math.min(rwMax(),px))); $("main").style.setProperty("--rw",v+"px"); settings.rw=v; $("#split").setAttribute("aria-valuenow",String(v)); if(save) saveWs(); }
 (function(){
   const sp=$("#split"), mn=$("main"); let drag=false;
@@ -2337,11 +2348,42 @@ function setRw(px,save){ const v=Math.round(Math.max(RW_MIN,Math.min(rwMax(),px)
   window.addEventListener("resize",()=>{ if(settings.rw&&settings.rw>rwMax()) setRw(settings.rw,false); });
 })();
 
+/* ===== 서랍 보이기/감추기 (ndhmdWriter의 Ctrl+B) ===== */
+function setDrawer(on,save){
+  $("main").classList.toggle("nodrawer",!on); $("#bDrawer").setAttribute("aria-pressed",String(on));
+  if(on) delete settings.noDrawer; else settings.noDrawer=true;
+  if(on&&settings.rw&&settings.rw>rwMax()) setRw(settings.rw,false);
+  syncScroll();
+  if(save) saveWs();
+}
+$("#bDrawer").onclick=()=>setDrawer(!!settings.noDrawer,true);
+document.addEventListener("keydown",e=>{
+  if(!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey||e.code!=="KeyB") return;
+  if(document.querySelector("dialog[open]")) return;
+  e.preventDefault(); setDrawer(!!settings.noDrawer,true);
+});
+
+/* ===== 도구 창 보이기/감추기 ===== */
+function setTools(on,save){
+  $("main").classList.toggle("notools",!on); $("#bPanel").setAttribute("aria-pressed",String(on));
+  if(on) delete settings.noTools; else settings.noTools=true;
+  if(on&&settings.rw&&settings.rw>rwMax()) setRw(settings.rw,false);
+  syncScroll();
+  if(save) saveWs();
+}
+$("#bPanel").onclick=()=>setTools(!!settings.noTools,true);
+document.addEventListener("keydown",e=>{
+  if(!(e.ctrlKey&&e.altKey&&!e.metaKey&&!e.shiftKey)||e.code!=="KeyB") return;
+  if(e.getModifierState&&e.getModifierState("AltGraph")) return;
+  if(document.querySelector("dialog[open]")) return;
+  e.preventDefault(); setTools(!!settings.noTools,true);
+});
+
 /* ===== 시작 ===== */
 (async()=>{
   const saved=await loadWs();
   ws=saved&&saved.ws&&Object.keys(saved.ws).length?saved.ws:JSON.parse(JSON.stringify(SAMPLE));
-  bin=(saved&&saved.bin)||{}; if(saved&&saved.settings&&saved.settings.engine in ENGINES) settings.engine=saved.settings.engine; if(saved&&saved.settings&&saved.settings.agent) settings.agent=saved.settings.agent; if(saved&&saved.settings&&saved.settings.rw) setRw(saved.settings.rw,false); $("#engSel").value=settings.engine; lastExport=(saved&&saved.lastExport)||null; dirtySince=!!(saved&&saved.dirtySince)||!saved; renderFoot(); renderImages();
+  bin=(saved&&saved.bin)||{}; if(saved&&saved.settings&&saved.settings.engine in ENGINES) settings.engine=saved.settings.engine; if(saved&&saved.settings&&saved.settings.agent) settings.agent=saved.settings.agent; if(saved&&saved.settings&&saved.settings.rw) setRw(saved.settings.rw,false); if(saved&&saved.settings&&saved.settings.noDrawer) setDrawer(false,false); if(saved&&saved.settings&&saved.settings.noTools) setTools(false,false); $("#engSel").value=settings.engine; lastExport=(saved&&saved.lastExport)||null; dirtySince=!!(saved&&saved.dirtySince)||!saved; renderFoot(); renderImages();
   idx=buildIndex(); agentBootstrap();
   openFile(saved&&saved.cur&&saved.cur in ws?saved.cur:"main.md");
   initEngine().catch(e=>{ $("#pLog").innerHTML='<div class="sum bad">변환 엔진을 불러오지 못했습니다</div><div class="note">Pyodide를 cdn.jsdelivr.net에서 받습니다. 네트워크나 보안 정책(CSP)이 막으면 이 오류가 납니다. 편집, 서랍, TOC는 그대로 쓸 수 있습니다.</div>'+logOut(String(e&&e.message||e)); });
