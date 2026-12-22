@@ -212,7 +212,7 @@ main.nodrawer.notools{grid-template-columns:minmax(320px,1fr)}
 <header>
   <button id="bDrawer" type="button" aria-pressed="true" title="서랍 보이기/감추기 (Ctrl+B, 맥은 ⌘B)">◧ 서랍</button>
   <button id="bPanel" type="button" aria-pressed="true" title="오른쪽 도구 창 보이기/감추기 (Ctrl+Alt+B). 변환·점검 결과가 나오면 저절로 열립니다.">◨ 도구 창</button>
-  <h1>ndhmd 웹 작업대 <span id="appVer" style="font-size:11px;font-weight:400;color:var(--dim)">0.7.31</span></h1>
+  <h1>ndhmd 웹 작업대 <span id="appVer" style="font-size:11px;font-weight:400;color:var(--dim)">0.7.32</span></h1>
   <div class="grp">
     <button id="bNew">새 원고</button>
     <details class="menu" id="mImport"><summary>가져오기 ▾</summary><div class="pop">
@@ -249,7 +249,6 @@ main.nodrawer.notools{grid-template-columns:minmax(320px,1fr)}
     <button id="bLint">마크업 점검</button>
     <button id="bEdit" title="선택한 줄을 목록·코드펜스·인용문·환경으로 바꾸거나 풀어 줍니다">편집 ▾</button>
     <button id="bTools" title="보조 입력 · 약어 슬롯">도구 ▾</button>
-    <button id="bXref" title="책 전체의 [#라벨] 참조와 [@인용]을 점검합니다(변환기를 부르지 않음)">상호참조 점검</button>
     <button id="bTex" class="primary">tex으로 변환</button>
     <button id="bHtml" class="primary">HTML로 변환</button>
     <button id="bHtmlPdf" class="primary liteonly" title="LaTeX를 거치지 않고 HTML을 브라우저 인쇄로 PDF로 만듭니다. PDF↔원고 서로 찾기가 없고, 모르는 LaTeX 마크업은 글자 그대로 나옵니다.">HTML→PDF</button>
@@ -1128,9 +1127,9 @@ async function ensurePillow(){
   pilState=1; flash("gif·webp·tiff 그림을 바꾸기 위해 Pillow를 받는 중입니다(처음 한 번만)…",9000);
   try{ await py.loadPackage("pillow"); pilState=2; }catch(e){ pilState=0; flash("Pillow를 받지 못했습니다. gif·webp·tiff 그림은 PDF 컴파일에서 빠집니다: "+(e&&e.message||e),9000); }
 }
-async function runTool(script,args,root){
+async function runTool(script,args,root,extra){
   await initEngine();
-  const files={}; Object.keys(ws).forEach(k=>files[k]=ws[k]);
+  const files={}; Object.keys(ws).forEach(k=>files[k]=ws[k]); Object.assign(files,extra||{});
   if(script==="ndhmd4tex.py") await ensurePillow();
   const g=py.globals; g.get("reset")(JSON.stringify(files));
   for(const [k,v] of Object.entries(bin)){ const d=k.split("/").slice(0,-1).join("/"); if(d) py.FS.mkdirTree("/work/"+d); py.FS.writeFile("/work/"+k,v); }
@@ -1609,7 +1608,8 @@ function xrCompute(){
 function renderXref(){
   const el=$("#pXref"); if(!el) return; el.innerHTML="";
   const bar=document.createElement("div"); bar.className="lbtop";
-  const rb=document.createElement("button"); rb.textContent="⟳ 다시 읽기"; rb.onclick=renderXref; bar.appendChild(rb); el.appendChild(bar);
+  const rb=document.createElement("button"); rb.textContent="⟳ 다시 읽기"; rb.onclick=renderXref; bar.appendChild(rb);
+  const cb=document.createElement("button"); cb.textContent="＋ 인용 삽입…"; cb.title="Ctrl+Alt+C"; cb.onclick=citeDialog; bar.appendChild(cb); el.appendChild(bar);
   if(!cur){ el.insertAdjacentHTML("beforeend",'<div class="note">먼저 원고를 여십시오.</div>'); return; }
   const R=xrCompute(), deadN=R.refs.filter(r=>r.dead).length;
   const sum=document.createElement("div"); sum.className="sum "+(deadN?"bad":"ok");
@@ -1638,7 +1638,6 @@ function renderXref(){
   document.head.appendChild(s);
   document.querySelectorAll(".tabs button").forEach(b=>{ if(b.dataset.p==="pLab") b.addEventListener("click",()=>renderLabels(true)); if(b.dataset.p==="pXref") b.addEventListener("click",renderXref); });
   let t; ta.addEventListener("input",()=>{ clearTimeout(t); t=setTimeout(()=>renderLabels(false),450); });
-  const bx=$("#bXref"); if(bx) bx.onclick=()=>{ showPane("pXref"); renderXref(); };
 })();
 
 /* ===== 보조 입력 · 약어 슬롯 · 새 책 저술 · 작업공간 메뉴 · 도구 메뉴 ===== */
@@ -1731,7 +1730,7 @@ async function newBook(){
   s.textContent=".acpanel{position:fixed;right:24px;bottom:56px;z-index:40;width:560px;max-width:96vw;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:9px;box-shadow:0 6px 24px rgba(0,0,0,.22);padding:8px 10px;font-size:13px}.acpanel[hidden]{display:none}.achead{display:flex;justify-content:space-between;align-items:center;cursor:move;padding-bottom:4px}.acx{border:0;background:none;color:inherit;font-size:18px;cursor:pointer}.actabs{display:flex;gap:4px;margin-bottom:6px}.actabs button{padding:2px 8px;border:1px solid var(--line);border-radius:5px;background:var(--code);color:inherit}.actabs button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}.acbody{max-height:340px;overflow:auto;padding:2px}.acrow{display:flex;gap:2px;align-items:center;margin:1px 0}.aclab{width:132px;font-size:11px;color:var(--dim);flex:none}.acwrap{display:flex;flex-wrap:wrap;gap:2px}.acgrp{font-size:11px;color:var(--dim);margin:5px 0 1px}.acb{min-width:26px;height:26px;padding:0 2px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:inherit;font-size:15px;cursor:pointer}.acb:hover{background:var(--code)}.acck{display:block;margin-bottom:3px}.accp{display:flex;gap:6px;margin-top:6px}.accp input{flex:1}.accp input.bad{background:rgba(192,57,43,.2);border-color:#c0392b}.asdlg{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:10px;padding:14px 16px;width:min(560px,94vw)}.asdlg h3{margin:0 0 6px}.asrows{display:grid;gap:5px;margin:8px 0;max-height:52vh;overflow:auto}.asrows label{display:flex;gap:8px;align-items:flex-start}.asrows label>span{width:46px;flex:none;font-weight:600}.asrows small{display:block;font-weight:400;color:var(--dim);font-size:11px}.asrows textarea{flex:1;font:inherit}.asbtns{display:flex;justify-content:flex-end;gap:8px}";
   document.head.appendChild(s);
   const bw=$("#bWs"); if(bw) bw.onclick=e=>{ e.stopPropagation(); const r=bw.getBoundingClientRect(); lbShowMenu(r.left,r.top-96,[{t:"새 책 저술…",f:newBook},{t:"예제로 초기화…",f:()=>$("#bReset").click()},"-",{t:"현재 파일 삭제…",f:()=>$("#bDel").click()}]); };
-  const bt=$("#bTools"); if(bt) bt.onclick=e=>{ e.stopPropagation(); const r=bt.getBoundingClientRect(); lbShowMenu(r.left,r.bottom+4,[{t:"보조 입력…   Ctrl+Alt+A",f:acToggle},{t:"약어 슬롯…   Ctrl+Alt+Y",f:slotsDialog}]); };
+  const bt=$("#bTools"); if(bt) bt.onclick=e=>{ e.stopPropagation(); const r=bt.getBoundingClientRect(); lbShowMenu(r.left,r.bottom+4,[{t:"보조 입력…   Ctrl+Alt+A",f:acToggle},{t:"약어 슬롯…   Ctrl+Alt+Y",f:slotsDialog},"-",{t:"인용 키 삽입…   Ctrl+Alt+C",f:citeDialog},{t:"상호참조 점검",f:()=>{ showPane("pXref"); renderXref(); }}]); };
   document.addEventListener("keydown",e=>{ if(!(e.ctrlKey&&e.altKey&&!e.metaKey&&!e.shiftKey)) return; if(e.code==="KeyA"){ e.preventDefault(); acToggle(); } else if(e.code==="KeyY"){ e.preventDefault(); slotsDialog(); } });
   asLoad();
 })();
@@ -1918,6 +1917,273 @@ function cutDialog(){
   dlg.addEventListener("close",()=>{ dlg.remove(); });
   check(); dlg.showModal(); inp.focus();
 }
+/* ===== 간단 표 편집기 · 탭 나열을 표로 (ndhmdWriter와 같은 규칙) ===== */
+const TB_GRID=/^\s*\+(?:[-=:]+\+)+\s*$/, TB_OPT=/^\s*\{.*\}\s*$/;
+const tbWidth=s=>{ let n=0; for(const ch of s) n+=/[\u1100-\u115f\u2e80-\u303e\u3041-\u33ff\u3400-\u4dbf\u4e00-\u9fff\ua960-\ua97f\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6\u{1f300}-\u{1f64f}\u{1f900}-\u{1f9ff}\u{20000}-\u{3fffd}]/u.test(ch)?2:1; return n; };
+/* (정렬, 행) → grid 표. header=false 면 `=` 줄과 정렬 표시가 없다 */
+function tbGrid(aligns,rows,header){
+  const n=aligns.length, C=rows.map(r=>Array.from({length:n},(_,j)=>String(r[j]||"").split(/\s+/).filter(Boolean).join(" ")));
+  const W=aligns.map((_,j)=>Math.max(3,...C.map(r=>tbWidth(r[j]))));
+  const border=(f,marks)=>"+"+W.map((w,j)=>{ let s=f.repeat(w+2); if(marks){ const a=aligns[j]; s=a==="c"?":"+s.slice(1,-1)+":":a==="r"?s.slice(0,-1)+":":":"+s.slice(1); } return s; }).join("+")+"+";
+  const out=[border("-")];
+  C.forEach((r,i)=>{ out.push("|"+r.map((c,j)=>" "+c+" ".repeat(W[j]-tbWidth(c)+1)).join("|")+"|"); out.push(header&&i===0?border("=",true):border("-")); });
+  return out;
+}
+const tbEsc=c=>c.replace(/(?<!\\)\|/g,"\\|");
+function tbPipe(aligns,rows){
+  const sep=aligns.map(a=>a===""?"---":a==="l"?":---":a==="r"?"---:":":---:");
+  const line=r=>"| "+aligns.map((_,j)=>tbEsc(r[j]||"")).join(" | ")+" |";
+  return [line(rows[0]),"|"+sep.join("|")+"|",...rows.slice(1).map(line)];
+}
+/* 선택한 글 → {fmt,aligns,rows} 또는 {error} */
+function tbParse(text){
+  const bad={error:"간단 표 편집기가 다룰 수 없는 표입니다."};
+  const lines=text.split("\n").map(s=>s.trim()).filter(Boolean);
+  if(!lines.length) return bad;
+  const split=l=>l.replace(/^\|/,"").replace(/(?<!\\)\|$/,"").split(/(?<!\\)\|/).map(c=>c.trim());
+  if(TB_GRID.test(lines[0])){
+    const n=lines[0].split("+").length-2, rows=[]; let cell=null, head=0, aligns=Array(n).fill("l");
+    for(const l of lines.slice(1)){
+      if(TB_GRID.test(l)){
+        if(l.split("+").length-2!==n||!cell) return bad;
+        rows.push(cell); cell=null;
+        if(l.includes("=")){ if(rows.length!==1) return bad; head++; aligns=l.split("+").slice(1,-1).map(s=>s.startsWith(":")&&s.endsWith(":")?"c":s.endsWith(":")?"r":"l"); }
+      } else {
+        if(l[0]!=="|"||!l.endsWith("|")) return bad;
+        const c=split(l); if(c.length!==n) return bad;
+        cell=cell?cell.map((x,j)=>[x,c[j]].filter(Boolean).join(" ")):c;
+      }
+    }
+    if(cell||head!==1) return {error:"머리글이 한 줄이고 병합 셀이 없는 grid 표만 편집할 수 있습니다."};
+    return {fmt:"grid",aligns,rows};
+  }
+  const isSep=l=>/^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$/.test(l)&&l.includes("-");
+  if(lines[0].startsWith("|")&&lines.length>1&&isSep(lines[1])){
+    if(!lines.every(l=>l.startsWith("|"))) return bad;
+    const rows=[lines[0],...lines.slice(2)].map(split);
+    const aligns=split(lines[1]).map(s=>s.startsWith(":")&&s.endsWith(":")?"c":s.endsWith(":")?"r":"l");
+    const n=Math.max(rows[0].length,aligns.length); while(aligns.length<n) aligns.push("c");
+    if(rows.some(r=>r.length>n)) return bad;
+    return {fmt:"md",aligns,rows};
+  }
+  const all=lines.join("\n");
+  let m=all.match(/^\\begin\{tabularx\}\{[^}]*\}\{([|lcrX]+)\}([\s\S]*)\\end\{tabularx\}$/)||all.match(/^\\begin\{tabular\}\{([|lcr]+)\}([\s\S]*)\\end\{tabular\}$/);
+  if(m){
+    const aligns=[...m[1].replace(/\|/g,"")];
+    const rows=m[2].replace(/\\(hline|toprule|midrule|bottomrule)\b/g,"").split("\\\\").map(s=>s.trim().replace(/\n/g," ")).filter(Boolean).map(s=>s.split(/(?<!\\)&/).map(c=>c.trim()));
+    if(!rows.length||rows.some(r=>r.length>aligns.length)) return bad;
+    return {fmt:"tex",aligns,rows};
+  }
+  return bad;
+}
+/* 셀의 마크다운을 진짜 변환기(ndhmd4tex)로 LaTeX 로 바꾼다 */
+async function tbCellsToTex(rows){
+  const fm=(ta.value.match(/^---\n([\s\S]*?)\n---/)||[])[1]||"title: t";
+  const dir=cur.includes("/")?cur.slice(0,cur.lastIndexOf("/")+1):"", name=dir+"ndhmd_table_tmp.md";
+  const n=rows[0].length;
+  const md=["---",fm,"---","",...tbPipe(Array(n).fill(""),rows)].join("\n")+"\n";
+  const res=await runTool("ndhmd4tex.py",[name],name,{[name]:md});
+  const body=res.tex&&res.tex.match(/\\begin\{(tblr|longtblr)\}[\s\S]*?\\end\{\1\}/);
+  if(!body) throw new Error(res.out.slice(-500)||"변환 결과에서 표를 찾지 못했습니다.");
+  const out=body[0].split("\n").map(l=>l.replace(/\\(toprule|midrule|bottomrule|hline)\b/g,"").trim()).filter(l=>l.endsWith("\\\\")).map(l=>l.slice(0,-2).trim().split(/(?<!\\)&/).map(c=>c.trim()));
+  if(out.length!==rows.length) throw new Error("표를 변환한 결과의 행 수가 맞지 않습니다.");
+  return out;
+}
+/* 커서·선택이 걸친 표 덩어리 [a,b) (줄 번호). 선택이 없으면 pred 인 줄을 위아래로 잇는다 */
+function tbBlock(pred){
+  const L=ta.value.split("\n"), at=p=>ta.value.slice(0,p).split("\n").length-1;
+  const s=ta.selectionStart, e=ta.selectionEnd;
+  let i=at(s), j=at(e>s?e-1:s)+1;
+  if(e===s){
+    if(!pred(L[i]||"")) return {L,a:i,b:i,empty:true};
+    while(i>0&&pred(L[i-1])) i--;
+    while(j<L.length&&pred(L[j])) j++;
+  }
+  while(i<j&&!L[i].trim()) i++;
+  while(j>i&&!L[j-1].trim()) j--;
+  return {L,a:i,b:j,empty:i===j};
+}
+/* [a,b) 줄을 block 으로 바꾼다(a===b 면 커서 줄에 넣기). 앞뒤 빈 줄을 챙긴다 */
+function tbPut(L,a,b,block){
+  const out=block.slice();
+  if(a===b&&L[a]!==undefined&&L[a].trim()) a=b=a+1;
+  if(a>0&&(L[a-1]||"").trim()) out.unshift("");
+  const next=L[b]||"";
+  if(next.trim()&&!TB_OPT.test(next)) out.push("");
+  if(a===b&&L[a]==="") b=a+1, out.push("");
+  const off=n=>L.slice(0,n).reduce((s,l)=>s+l.length+1,0);
+  let from=off(a), to=b>a?off(b)-1:from, text=out.join("\n");
+  if(b===a){ if(from>ta.value.length){ from=to=ta.value.length; text="\n"+text; } else text+="\n"; }
+  edReplace(from,to,text);
+}
+function tbDialog(){
+  if(!edNeedDoc()) return;
+  const isRow=l=>{ const t=l.trim(); return t.startsWith("|")||TB_GRID.test(t)||(t.startsWith("+")&&t.endsWith("+")); };
+  let B=tbBlock(isRow);
+  while(!B.empty&&B.b-B.a>1&&TB_OPT.test(B.L[B.b-1])) B.b--;
+  let init=null;
+  if(!B.empty){ init=tbParse(B.L.slice(B.a,B.b).join("\n")); if(init.error){ flash(init.error,6000); return; } }
+  const doc=cur, src=ta.value;
+  const dlg=document.createElement("dialog"); dlg.className="asdlg tbdlg";
+  dlg.innerHTML='<h3>간단 표 편집기</h3><div class="tbopt"><label><input type="radio" name="tbf" value="md" checked> 파이프 표</label><label><input type="radio" name="tbf" value="grid"> grid 표</label><label><input type="radio" name="tbf" value="tex"> LaTeX (tabular)</label><label title="LaTeX 로 낼 때 셀 안의 `코드`·**굵게**·[#라벨] 과 특수문자를 ndhmd4tex 로 변환합니다"><input type="checkbox" id="tbConv" checked> 셀의 마크다운을 LaTeX로 변환</label><span class="tbsize">행 <input type="number" id="tbR" min="1" max="50"> 열 <input type="number" id="tbC" min="1" max="20"></span></div><div class="note">첫 줄은 정렬, 그 아래 첫 행이 머리글입니다. Enter·↑↓ 로 칸을 옮기고, 스프레드시트에서 복사한 것은 칸 안에 붙여넣으면 그 칸부터 채웁니다. X(비례 너비)가 있으면 LaTeX tabularx 로 냅니다.</div><div class="tbwrap"><table></table></div><div class="edErr" style="color:var(--err,#c33);white-space:pre-wrap"></div><div class="btns"><button data-a="clip">클립보드의 표 붙이기</button><span style="flex:1"></span><button data-a="ok">본문에 '+(init?"반영":"삽입")+'</button><button data-a="cancel">취소</button></div>';
+  document.body.appendChild(dlg);
+  const R=dlg.querySelector("#tbR"), C=dlg.querySelector("#tbC"), T=dlg.querySelector("table"), err=dlg.querySelector(".edErr");
+  let aligns=[], data=[];
+  const clamp=(v,hi)=>Math.max(1,Math.min(hi,parseInt(v)||1));
+  const read=()=>{ T.querySelectorAll("select").forEach((s,j)=>aligns[j]=s.value); T.querySelectorAll("input").forEach(x=>{ data[+x.dataset.r][+x.dataset.c]=x.value; }); };
+  const build=()=>{
+    const nr=clamp(R.value,50), nc=clamp(C.value,20); R.value=nr; C.value=nc;
+    while(data.length<nr) data.push([]);
+    while(aligns.length<nc) aligns.push("c");
+    const opt=(v,t,a)=>'<option value="'+v+'"'+(a===v?" selected":"")+'>'+t+'</option>';
+    let h="<tr>"; for(let j=0;j<nc;j++){ const a=aligns[j]; h+='<th><select>'+opt("c","c (가운데)",a)+opt("l","l (왼쪽)",a)+opt("r","r (오른쪽)",a)+opt("X","X (비례)",a)+'</select></th>'; }
+    h+="</tr>";
+    for(let i=0;i<nr;i++){ h+="<tr>"; for(let j=0;j<nc;j++) h+='<td><input data-r="'+i+'" data-c="'+j+'"'+(i?"":' placeholder="머리글"')+'></td>'; h+="</tr>"; }
+    T.innerHTML=h;
+    T.querySelectorAll("input").forEach(x=>x.value=data[+x.dataset.r][+x.dataset.c]||"");
+  };
+  const cell=(i,j)=>T.querySelector('input[data-r="'+i+'"][data-c="'+j+'"]');
+  const fill=(grid,r0,c0)=>{
+    read(); const nr=r0+grid.length, nc=c0+Math.max(...grid.map(r=>r.length));
+    R.value=Math.max(+R.value,Math.min(nr,50)); C.value=Math.max(+C.value,Math.min(nc,20)); build();
+    grid.forEach((row,i)=>row.forEach((v,j)=>{ const x=cell(r0+i,c0+j); if(x){ x.value=v; data[r0+i][c0+j]=v; } }));
+    err.textContent=(nr>50||nc>20)?"표 크기 한도(행 50·열 20)를 넘는 부분은 가져오지 못했습니다.":"";
+  };
+  const whole=text=>{ const g=tbTsv(text); if(!g.length){ err.textContent="붙일 표 데이터가 없습니다."; return; } data=[]; R.value=g.length; C.value=Math.max(...g.map(r=>r.length)); build(); fill(g,0,0); };
+  if(init){ aligns=init.aligns.slice(); data=init.rows.map(r=>r.slice()); R.value=data.length; C.value=aligns.length; dlg.querySelector('[value="'+init.fmt+'"]').checked=true; dlg.querySelector("#tbConv").checked=init.fmt!=="tex"; }
+  else { R.value=3; C.value=3; }
+  build();
+  R.onchange=C.onchange=()=>{ read(); build(); };
+  T.addEventListener("keydown",e=>{
+    const x=e.target; if(x.tagName!=="INPUT"||e.isComposing||e.keyCode===229) return;
+    const d=e.key==="Enter"||e.key==="ArrowDown"?1:e.key==="ArrowUp"?-1:0; if(!d) return;
+    e.preventDefault(); const t=cell(+x.dataset.r+d,+x.dataset.c); if(t){ t.focus(); t.select(); }
+  });
+  T.addEventListener("paste",e=>{
+    const x=e.target, text=e.clipboardData.getData("text/plain");
+    if(x.tagName!=="INPUT"||!(text.includes("\t")||text.replace(/^[\r\n]+|[\r\n]+$/g,"").includes("\n"))) return;
+    e.preventDefault(); const g=tbTsv(text); if(g.length) fill(g,+x.dataset.r,+x.dataset.c);
+  });
+  const insert=async()=>{
+    read(); const nr=+R.value, nc=+C.value, al=aligns.slice(0,nc);
+    let rows=data.slice(0,nr).map(r=>al.map((_,j)=>(r[j]||"").trim()));
+    let fmt=dlg.querySelector('[name="tbf"]:checked').value; const x=al.includes("X"), forced=x&&fmt!=="tex"; if(x) fmt="tex";
+    let block;
+    if(fmt==="md") block=tbPipe(al,rows);
+    else if(fmt==="grid") block=tbGrid(al,rows,true);
+    else {
+      if(dlg.querySelector("#tbConv").checked){ err.textContent="셀을 LaTeX 로 변환하는 중…"; try{ rows=await tbCellsToTex(rows); }catch(e){ err.textContent="표를 넣지 않았습니다. 셀을 이미 LaTeX 로 썼다면 ‘셀의 마크다운을 LaTeX로 변환’을 끄고 다시 넣으십시오.\n"+e.message; return; } }
+      const env=x?"tabularx":"tabular";
+      block=["\\begin{"+env+"}"+(x?"{\\textwidth}":"")+"{|"+al.join("|")+"|}","\\hline",...rows.map(r=>r.join(" & ")+" \\\\ \\hline"),"\\end{"+env+"}"];
+    }
+    if(cur!==doc||ta.value!==src){ err.textContent="그 사이에 원고가 바뀌었습니다. 창을 닫고 다시 여십시오."; return; }
+    dlg.close(); tbPut(B.L,B.a,B.b,block);
+    if(forced) flash("X(비례 너비) 정렬은 마크다운 표로 쓸 수 없어 LaTeX tabularx 로 냈습니다.",5000);
+  };
+  dlg.addEventListener("click",async e=>{
+    const a=e.target.dataset&&e.target.dataset.a;
+    if(a==="cancel") dlg.close();
+    if(a==="ok") insert();
+    if(a==="clip"){ try{ whole(await navigator.clipboard.readText()); }catch(_){ err.textContent="브라우저가 클립보드 읽기를 허용하지 않았습니다. 첫 칸을 누르고 붙여넣기(Ctrl/⌘+V) 하십시오."; } }
+  });
+  dlg.addEventListener("close",()=>{ dlg.remove(); ta.focus(); });
+  dlg.showModal(); const first=cell(0,0); if(first) first.focus();
+}
+/* 탭으로 나뉜 글(TSV) → 행×열. 따옴표로 감싼 칸의 탭·줄바꿈·"" 를 지킨다 */
+function tbTsv(text){
+  const s=text.replace(/\r\n?/g,"\n"), rows=[]; let row=[], v="", q=false;
+  for(let i=0;i<s.length;i++){
+    const c=s[i];
+    if(q){ if(c==='"'){ if(s[i+1]==='"'){ v+='"'; i++; } else q=false; } else v+=c; }
+    else if(c==='"'&&v==="") q=true;
+    else if(c==="\t"){ row.push(v); v=""; }
+    else if(c==="\n"){ row.push(v); rows.push(row); row=[]; v=""; }
+    else v+=c;
+  }
+  if(v!==""||row.length){ row.push(v); rows.push(row); }
+  const out=rows.map(r=>r.map(c=>c.split(/\s+/).filter(Boolean).join(" ")));
+  while(out.length&&!out[out.length-1].some(Boolean)) out.pop();
+  return out;
+}
+function tabsToTable(){
+  if(!edNeedDoc()) return;
+  const SEP=/\t+| {4,}/, split=l=>l.trim().split(SEP).map(c=>c.trim());
+  const B=tbBlock(l=>SEP.test(l.trim()));
+  if(B.empty){ flash("탭이나 빈칸 4개 이상으로 칸을 나눈 줄을 고르거나 그 줄에 커서를 두십시오.",5000); return; }
+  const rows=B.L.slice(B.a,B.b).filter(l=>l.trim()).map(split), n=Math.max(...rows.map(r=>r.length));
+  if(n<2){ flash("칸이 둘 이상인 줄이 없습니다.",4000); return; }
+  const doc=cur, src=ta.value;
+  const dlg=document.createElement("dialog"); dlg.className="asdlg";
+  dlg.innerHTML='<h3>탭 나열을 표로</h3><div class="note">'+rows.length+'줄 × '+n+'칸</div><div class="btns"><button data-a="grid">머리행 없이 (grid 표)</button><button data-a="pipe">첫 줄을 머리행으로 (파이프 표)</button><button data-a="cancel">취소</button></div>';
+  document.body.appendChild(dlg);
+  dlg.addEventListener("click",e=>{ const a=e.target.dataset&&e.target.dataset.a; if(!a) return; dlg.close(); if(a==="cancel"||cur!==doc||ta.value!==src) return;
+    tbPut(B.L,B.a,B.b,a==="grid"?tbGrid(Array(n).fill("l"),rows,false):tbPipe(Array(n).fill(""),rows)); });
+  dlg.addEventListener("close",()=>{ dlg.remove(); ta.focus(); });
+  dlg.showModal();
+}
+
+/* ===== 인용 키 삽입: thebibliography 의 \bibitem 과 .bib ===== */
+function ctField(body,name){
+  const m=new RegExp("(?:^|[,\\s])"+name+"\\s*=\\s*","i").exec(body); if(!m) return "";
+  let i=m.index+m[0].length, d=0, v="";
+  const open=body[i], quoted=open==='"'; if(open!=="{"&&!quoted) return (body.slice(i).match(/^[^,}\n]*/)||[""])[0].trim();
+  for(i++;i<body.length;i++){ const c=body[i]; if(c==="{") d++; else if(c==="}"){ if(!d) break; d--; } else if(c==='"'&&quoted&&!d) break; v+=c; }
+  return v.replace(/[{}]/g,"").replace(/\s+/g," ").trim();
+}
+function ctEntries(){
+  const out=[], seen=new Set();
+  const add=(key,desc,from)=>{ if(key&&!seen.has(key)){ seen.add(key); out.push({key,desc,from}); } };
+  for(const f of lbBookFiles()){
+    const L=scanLines(f===cur?ta.value:ws[f]||"").map(r=>r.kind==="fm"||r.kind==="fmk"?"":r.L);
+    for(let i=0;i<L.length;i++){
+      const m=/^\s*\\bibitem(?:\[[^\]]*\])?\{([^}]+)\}\s*(.*)$/.exec(L[i]); if(!m) continue;
+      let d=m[2]; for(let k=i+1;k<L.length&&L[k].trim()&&!/^\s*(\\bibitem|:::)/.test(L[k]);k++) d+=" "+L[k].trim();
+      add(m[1].trim(),d.trim(),f);
+    }
+  }
+  const bibs=Object.entries(ws).filter(([n])=>/\.bib$/i.test(n));
+  if(typeof RS!=="undefined") bibs.push(...Object.entries(RS.user).filter(([n])=>/\.bib$/i.test(n)));
+  for(const [f,t] of bibs){
+    const ms=[...t.matchAll(/@(\w+)\s*\{\s*([^,\s}]+)\s*,/g)];
+    ms.forEach((m,i)=>{ if(/^(comment|string|preamble)$/i.test(m[1])) return; const body=t.slice(m.index+m[0].length,i+1<ms.length?ms[i+1].index:t.length);
+      add(m[2],[ctField(body,"author")||ctField(body,"editor"),ctField(body,"year")||ctField(body,"date").slice(0,4),ctField(body,"title")].filter(Boolean).join(" · "),f); });
+  }
+  return out;
+}
+function citeDialog(){
+  if(!edNeedDoc()) return;
+  const all=ctEntries(), doc=cur, s=ta.selectionStart, e=ta.selectionEnd, picked=[];
+  const dlg=document.createElement("dialog"); dlg.className="asdlg ctdlg";
+  dlg.innerHTML='<h3>인용 키 삽입</h3><input id="ctQ" placeholder="키·저자·제목으로 거르기" style="width:100%;box-sizing:border-box"><div class="ctlist"></div><div class="note">누르면 고르고(여럿 가능), 두 번 누르거나 Enter 면 바로 넣습니다. 원본: 책의 \\bibitem 과 작업공간·자원의 .bib</div><div class="btns"><button data-a="ok">삽입</button><button data-a="cancel">취소</button></div>';
+  document.body.appendChild(dlg);
+  const q=dlg.querySelector("#ctQ"), box=dlg.querySelector(".ctlist"); let shown=[];
+  const insert=keys=>{ if(!keys.length) return; dlg.close(); if(cur!==doc) return; const t="[@"+keys.join(",")+"]"; edReplace(s,e,t); ta.setSelectionRange(s+t.length,s+t.length); };
+  const draw=()=>{
+    const f=q.value.trim().toLowerCase(); shown=all.filter(x=>(x.key+" "+x.desc).toLowerCase().includes(f));
+    box.innerHTML=shown.length?"":'<div class="note">'+(all.length?"맞는 항목이 없습니다.":"문헌 원본(\\bibitem·.bib)을 찾지 못했습니다.")+'</div>';
+    shown.forEach(x=>{ const b=document.createElement("button"); b.type="button"; b.className=picked.includes(x.key)?"on":"";
+      b.innerHTML="<b>"+esc(x.key)+"</b> <span>"+esc(x.desc)+"</span><small>"+esc(x.from)+"</small>";
+      b.onclick=ev=>{ if(ev.detail>1) return; const i=picked.indexOf(x.key); if(i<0) picked.push(x.key); else picked.splice(i,1); b.classList.toggle("on",i<0); };
+      b.ondblclick=()=>insert(picked.includes(x.key)?picked:[...picked,x.key]);
+      box.appendChild(b); });
+  };
+  q.oninput=draw;
+  q.addEventListener("keydown",ev=>{ if(ev.key==="Enter"&&!ev.isComposing){ ev.preventDefault(); insert(picked.length?picked:shown.slice(0,1).map(x=>x.key)); } });
+  dlg.addEventListener("click",ev=>{ const a=ev.target.dataset&&ev.target.dataset.a; if(a==="cancel") dlg.close(); if(a==="ok") insert(picked.length?picked:[]); });
+  dlg.addEventListener("close",()=>{ dlg.remove(); ta.focus(); });
+  draw(); dlg.showModal(); q.focus();
+}
+(function(){
+  const s=document.createElement("style");
+  s.textContent="dialog.asdlg.tbdlg{width:min(820px,96vw);max-width:96vw}.tbopt{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin-bottom:4px}.tbsize{margin-left:auto}.tbsize input{width:4.5em}.tbwrap{overflow:auto;max-height:52vh;margin:6px 0}.tbwrap table{border-collapse:collapse;width:100%}.tbwrap th,.tbwrap td{border:1px solid var(--line);padding:1px}.tbwrap input{width:100%;min-width:7em;box-sizing:border-box;border:0;background:transparent;color:inherit;font:inherit;padding:3px 5px}.tbdlg .btns{display:flex;flex-wrap:wrap;gap:6px}dialog.asdlg.ctdlg{width:min(640px,96vw);max-width:96vw}.ctlist{max-height:48vh;overflow:auto;margin:6px 0}.ctlist button{display:block;width:100%;text-align:left;margin:0 0 3px;white-space:normal}.ctlist button.on{background:var(--accent);color:var(--accent-ink)}.ctlist small{display:block;opacity:.65}";
+  document.head.appendChild(s);
+  document.addEventListener("keydown",e=>{
+    if(document.querySelector("dialog[open]")) return;
+    if((e.ctrlKey||e.metaKey)&&e.shiftKey&&!e.altKey&&e.code==="KeyE"){ e.preventDefault(); tbDialog(); }
+    else if(e.ctrlKey&&e.altKey&&!e.metaKey&&!e.shiftKey&&e.code==="KeyC"){ e.preventDefault(); citeDialog(); }
+  });
+})();
+
 const ED_ITEMS=[
   {t:"글머리 기호 목록으로   Ctrl+Alt+L",f:()=>edList(false)},
   {t:"번호 매긴 목록으로   Ctrl+Alt+N",f:()=>edList(true)},
@@ -1925,7 +2191,11 @@ const ED_ITEMS=[
   {t:"인용문으로 감싸기   Ctrl+Alt+Q",f:edQuote},
   {t:"환경으로 감싸기…   Ctrl+Alt+E",f:edWrapDialog},
   {t:"감싼 것 풀기   Ctrl+Alt+U",f:edUnwrap},
-  {t:"커서 위치에서 새 하위 파일로…",f:cutDialog}
+  {t:"커서 위치에서 새 하위 파일로…",f:cutDialog},
+  "-",
+  {t:"간단 표 편집기…   Ctrl+Shift+E",f:tbDialog},
+  {t:"탭 나열을 표로…",f:tabsToTable},
+  {t:"인용 키 삽입…   Ctrl+Alt+C",f:citeDialog}
 ];
 (function(){
   const b=$("#bEdit"); if(b) b.onclick=e=>{ e.stopPropagation(); const r=b.getBoundingClientRect(); lbShowMenu(r.left,r.bottom+4,ED_ITEMS); };
