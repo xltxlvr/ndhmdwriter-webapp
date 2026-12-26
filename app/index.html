@@ -212,7 +212,7 @@ main.nodrawer.notools{grid-template-columns:minmax(320px,1fr)}
 <header>
   <button id="bDrawer" type="button" aria-pressed="true" title="서랍 보이기/감추기 (Ctrl+B, 맥은 ⌘B)">◧ 서랍</button>
   <button id="bPanel" type="button" aria-pressed="true" title="오른쪽 도구 창 보이기/감추기 (Ctrl+Alt+B). 변환·점검 결과가 나오면 저절로 열립니다.">◨ 도구 창</button>
-  <h1>ndhmd 웹 작업대 <span id="appVer" style="font-size:11px;font-weight:400;color:var(--dim)">0.7.34</span></h1>
+  <h1>ndhmd 웹 작업대 <span id="appVer" style="font-size:11px;font-weight:400;color:var(--dim)">0.7.35</span></h1>
   <div class="grp">
     <button id="bNew">새 원고</button>
     <details class="menu" id="mImport"><summary>가져오기 ▾</summary><div class="pop">
@@ -298,7 +298,7 @@ main.nodrawer.notools{grid-template-columns:minmax(320px,1fr)}
         <button id="pdfFwd" title="편집창의 커서 줄이 PDF 어디인지 보여 줍니다">원고 줄 → PDF</button>
         <span id="pdfInfo" class="note" style="margin:0">아직 컴파일하지 않았습니다.</span>
       </div>
-      <div class="pdfhint">PDF에서 <b>더블클릭</b>(또는 Ctrl/⌘+클릭)하면 그 자리의 원고 줄로 이동합니다. 원고를 고친 뒤에는 다시 컴파일해야 정확합니다.</div>
+      <div class="pdfhint" id="pdfHint" style="display:flex;gap:8px;align-items:flex-start"><span style="flex:1">PDF에서 <b>더블클릭</b>(또는 Ctrl/⌘+클릭)하면 그 자리의 원고 줄로 이동합니다.</span><button type="button" id="pdfHintX" title="이 안내 닫기" aria-label="이 안내 닫기" style="border:0;background:none;color:inherit;cursor:pointer;padding:0 4px;line-height:1.2;font-size:14px">×</button></div>
       <div id="pdfScroll" hidden><div id="pdfPages"></div></div>
       <iframe id="pdfFrame" title="PDF 미리보기" hidden></iframe>
     </div>
@@ -2646,6 +2646,7 @@ function setTools(on,save){
   if(save) saveWs();
 }
 $("#bPanel").onclick=()=>setTools(!!settings.noTools,true);
+$("#pdfHintX").onclick=()=>{ settings.noPdfHint=true; $("#pdfHint").remove(); saveWs(); };
 document.addEventListener("keydown",e=>{
   if(!(e.ctrlKey&&e.altKey&&!e.metaKey&&!e.shiftKey)||e.code!=="KeyB") return;
   if(e.getModifierState&&e.getModifierState("AltGraph")) return;
@@ -2657,7 +2658,7 @@ document.addEventListener("keydown",e=>{
 (async()=>{
   const saved=await loadWs();
   ws=saved&&saved.ws&&Object.keys(saved.ws).length?saved.ws:JSON.parse(JSON.stringify(SAMPLE));
-  bin=(saved&&saved.bin)||{}; if(saved&&saved.settings&&saved.settings.engine in ENGINES) settings.engine=saved.settings.engine; if(saved&&saved.settings&&saved.settings.agent) settings.agent=saved.settings.agent; if(saved&&saved.settings&&saved.settings.rw) setRw(saved.settings.rw,false); if(saved&&saved.settings&&saved.settings.noDrawer) setDrawer(false,false); if(saved&&saved.settings&&saved.settings.noTools) setTools(false,false); $("#engSel").value=settings.engine; lastExport=(saved&&saved.lastExport)||null; dirtySince=!!(saved&&saved.dirtySince)||!saved; renderFoot(); renderImages();
+  bin=(saved&&saved.bin)||{}; if(saved&&saved.settings&&saved.settings.engine in ENGINES) settings.engine=saved.settings.engine; if(saved&&saved.settings&&saved.settings.agent) settings.agent=saved.settings.agent; if(saved&&saved.settings&&saved.settings.rw) setRw(saved.settings.rw,false); if(saved&&saved.settings&&saved.settings.noDrawer) setDrawer(false,false); if(saved&&saved.settings&&saved.settings.noTools) setTools(false,false); if(saved&&saved.settings&&saved.settings.noPdfHint){ settings.noPdfHint=true; $("#pdfHint").remove(); } $("#engSel").value=settings.engine; lastExport=(saved&&saved.lastExport)||null; dirtySince=!!(saved&&saved.dirtySince)||!saved; renderFoot(); renderImages();
   idx=buildIndex(); agentBootstrap();
   openFile(saved&&saved.cur&&saved.cur in ws?saved.cur:"main.md");
   initEngine().catch(e=>{ $("#pLog").innerHTML='<div class="sum bad">변환 엔진을 불러오지 못했습니다</div><div class="note">Pyodide를 cdn.jsdelivr.net에서 받습니다. 네트워크나 보안 정책(CSP)이 막으면 이 오류가 납니다. 편집, 서랍, TOC는 그대로 쓸 수 있습니다.</div>'+logOut(String(e&&e.message||e)); });
