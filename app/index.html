@@ -79,6 +79,12 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:240px minmax(320px,1
 #edwrap{position:relative}
 #fdbar{position:absolute;top:6px;right:18px;z-index:5;max-width:calc(100% - 36px);background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;box-shadow:0 4px 18px rgba(0,0,0,.22);padding:6px 8px;font-size:12.5px}
 #fdbar[hidden]{display:none}
+#fdList{max-height:34vh;overflow:auto;margin-top:4px;border-top:1px solid var(--line);width:0;min-width:100%}
+#fdList[hidden]{display:none}
+#fdList .fdfile{font-weight:600;color:var(--dim);margin:4px 0 1px}
+#fdbar #fdList button{display:block;width:100%;text-align:left;border:0;padding:1px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#fdbar #fdList button.on{background:var(--sel)}
+#fdList .fdln{color:var(--dim);display:inline-block;min-width:2.6em}
 #fdbar .fdrow{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:2px 0}
 #fdbar .fdrow[hidden]{display:none}
 #fdbar input[type=text],#fdbar input:not([type]){flex:1 1 150px;min-width:110px;padding:4px 7px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:inherit;font:inherit}
@@ -212,7 +218,7 @@ main.nodrawer.notools{grid-template-columns:minmax(320px,1fr)}
 <header>
   <button id="bDrawer" type="button" aria-pressed="true" title="서랍 보이기/감추기 (Ctrl+B, 맥은 ⌘B)">◧ 서랍</button>
   <button id="bPanel" type="button" aria-pressed="true" title="오른쪽 도구 창 보이기/감추기 (Ctrl+Alt+B). 변환·점검 결과가 나오면 저절로 열립니다.">◨ 도구 창</button>
-  <h1>ndhmd 웹 작업대 <span id="appVer" style="font-size:11px;font-weight:400;color:var(--dim)">0.7.35</span></h1>
+  <h1>ndhmd 웹 작업대 <span id="appVer" style="font-size:11px;font-weight:400;color:var(--dim)">0.7.36</span></h1>
   <div class="grp">
     <button id="bNew">새 원고</button>
     <details class="menu" id="mImport"><summary>가져오기 ▾</summary><div class="pop">
@@ -2212,8 +2218,8 @@ const ED_ITEMS=[
    편집창은 투명한 <textarea>(#ta) 아래에 색칠한 층(#hl)을 겹친 구조라 브라우저 찾기가 잘 맞지 않는다.
    그래서 앱 안의 막대로 찾고, 일치한 곳은 같은 글꼴·여백의 층(#fl, #hl 아래)에 <mark>로 칠한다.
    바꾸기는 execCommand("insertText")로 해서 실행 취소(Ctrl+Z)가 된다. */
-const FD={on:false,rep:false,m:[],cur:-1,sel:null,bar:null};
-function fdOpts(){ return {cs:$("#fdCase").checked,word:$("#fdWord").checked,re:$("#fdRe").checked,insel:$("#fdSel").checked}; }
+const FD={on:false,rep:false,m:[],cur:-1,sel:null,bar:null,all:[],undo:null};
+function fdOpts(){ return {cs:$("#fdCase").checked,word:$("#fdWord").checked,re:$("#fdRe").checked,insel:$("#fdSel").checked,ws:$("#fdWs").checked}; }
 function fdRegex(q,o){
   if(!q) return null;
   let src=o.re?q:q.replace(/[.*+?^${}()|[\]\\\/-]/g,"\\$&");
@@ -2221,15 +2227,88 @@ function fdRegex(q,o){
   try{ return new RegExp(src,"gum"+(o.cs?"":"i")); }
   catch(e1){ try{ if(o.word) throw e1; return new RegExp(src,"gm"+(o.cs?"":"i")); }catch(e2){ throw e1; } }
 }
+function fdMatches(v,re,sel){
+  const out=[]; re.lastIndex=0; let m;
+  while((m=re.exec(v))&&out.length<20000){
+    if(m[0]===""){ re.lastIndex++; continue; }
+    if(!sel||(m.index>=sel[0]&&m.index+m[0].length<=sel[1])) out.push({i:m.index,l:m[0].length,g:[...m]});
+  }
+  return out;
+}
+const fdText=f=>f===cur?ta.value:ws[f];
 function fdSearch(){
-  const q=$("#fdQ").value, o=fdOpts(), v=ta.value; FD.m=[]; $("#fdErr").textContent="";
+  const q=$("#fdQ").value, o=fdOpts(); FD.m=[]; FD.all=[]; $("#fdErr").textContent="";
   let re; try{ re=fdRegex(q,o); }catch(e){ $("#fdErr").textContent="정규식 오류: "+String(e.message||e).replace(/^Invalid regular expression:\s*/,""); return; }
   if(!re) return;
-  let m, n=0;
-  while((m=re.exec(v))&&n<20000){
-    if(m[0]===""){ re.lastIndex++; continue; }
-    if(!o.insel||!FD.sel||(m.index>=FD.sel[0]&&m.index+m[0].length<=FD.sel[1])) { FD.m.push({i:m.index,l:m[0].length,g:[...m]}); n++; }
+  if(cur) FD.m=fdMatches(ta.value,re,o.insel?FD.sel:null);
+  if(o.ws) for(const f of Object.keys(ws).sort((x,y)=>x.localeCompare(y,"ko",{numeric:true}))){
+    const m=f===cur?FD.m:fdMatches(fdText(f),re,null); if(m.length) FD.all.push({f,m});
   }
+}
+/* 작업공간 전체: 파일·줄 목록 */
+function fdList(){
+  const el=$("#fdList"), on=$("#fdWs").checked&&!!$("#fdQ").value; el.hidden=!on; el.innerHTML=""; if(!on) return;
+  let n=0; const MAX=500;
+  for(const {f,m} of FD.all){
+    if(n>=MAX) break;
+    const h=document.createElement("div"); h.className="fdfile"; h.textContent=f+" ("+m.length+")"; el.appendChild(h);
+    const v=fdText(f); let line=1, p=0;
+    for(let k=0;k<m.length&&n<MAX;k++,n++){
+      const x=m[k]; for(;p<x.i;p++) if(v[p]==="\n") line++;
+      const s0=v.lastIndexOf("\n",x.i-1)+1; let e0=v.indexOf("\n",x.i); if(e0<0) e0=v.length;
+      const from=Math.max(x.i?s0:0,x.i-20), b=document.createElement("button"); b.type="button";
+      b.className=f===cur&&k===FD.cur?"on":"";
+      b.innerHTML='<span class="fdln">'+line+'</span> '+(from>s0?"…":"")+esc(v.slice(from,x.i))+"<mark>"+esc(v.slice(x.i,x.i+x.l).slice(0,60))+"</mark>"+esc(v.slice(x.i+x.l,Math.max(x.i+x.l,Math.min(e0,x.i+x.l+40))));
+      b.onclick=()=>fdJump(f,k);
+      el.appendChild(b);
+    }
+  }
+  const total=FD.all.reduce((t,x)=>t+x.m.length,0);
+  if(total>n){ const d=document.createElement("div"); d.className="fdfile"; d.textContent="… "+(total-n)+"곳 더 있음"; el.appendChild(d); }
+}
+function fdJump(f,k){
+  if(f!==cur){ const act=document.activeElement; openFile(f); if(act&&FD.bar.contains(act)&&act.isConnected) act.focus(); }
+  if(!FD.m.length) return;
+  FD.cur=Math.max(0,Math.min(k,FD.m.length-1));
+  const x=FD.m[FD.cur]; ta.setSelectionRange(x.i,x.i+x.l); statusPos(); fdPaint(); fdCount(); fdReveal();
+}
+/* 현재 파일을 넘어 다음/이전 일치가 있는 파일로 */
+function fdMove(dir){
+  if(!$("#fdWs").checked){ if(FD.cur<0) fdGo(dir,false); fdStep(FD.cur<0?0:dir); return; }
+  if(!FD.all.length) return;
+  if(FD.m.length){
+    const x=FD.m[FD.cur];
+    if(x&&(ta.selectionStart!==x.i||ta.selectionEnd!==x.i+x.l)){ fdJump(cur,FD.cur); return; }   // 지금 표시한 곳부터
+    const k=FD.cur+dir; if(k>=0&&k<FD.m.length){ fdJump(cur,k); return; }
+  }
+  const names=FD.all.map(x=>x.f); let i=names.indexOf(cur);
+  if(i<0){ i=names.findIndex(f=>f.localeCompare(cur||"","ko",{numeric:true})>0); if(i<0) i=0; if(dir<0) i=(i-1+names.length)%names.length; }
+  else i=(i+dir+names.length)%names.length;
+  fdJump(names[i],dir<0?FD.all[i].m.length-1:0);
+}
+async function fdReplaceWs(){
+  fdSearch(); const o=fdOpts(), r=$("#fdR").value, plan=FD.all.slice(); if(!plan.length) return;
+  const total=plan.reduce((t,x)=>t+x.m.length,0);
+  const list=plan.slice(0,15).map(x=>"  "+x.f+" — "+x.m.length+"곳").join("\n")+(plan.length>15?"\n  … 외 "+(plan.length-15)+"개 파일":"");
+  const before=plan.map(x=>fdText(x.f));
+  const v=await ask("작업공간의 "+plan.length+"개 파일, "+total+"곳을 바꿉니다.\n\n"+list,[{label:"모두 바꾸기",v:"ok",primary:true},{label:"취소",v:"cancel"}]);
+  if(v!=="ok") return;
+  if(plan.some((x,i)=>fdText(x.f)!==before[i])){ flash("그 사이에 원고가 바뀌었습니다. 다시 시도하십시오.",5000); return; }
+  FD.undo=plan.map((x,i)=>{
+    const t=before[i]; let out="", p=0;
+    for(const m of x.m){ out+=t.slice(p,m.i)+fdExpand(m,r,o); p=m.i+m.l; }
+    return {f:x.f,before:t,after:out+t.slice(p)};
+  });
+  for(const u of FD.undo) fdPut(u.f,u.after);
+  fdAfterWs(); flash(plan.length+"개 파일의 "+total+"곳을 바꾸었습니다. '작업공간 되돌리기'로 되돌릴 수 있습니다.",5000);
+}
+function fdPut(f,text){ if(f===cur){ fdInsert(0,ta.value.length,text); ws[f]=ta.value; } else ws[f]=text; }
+function fdAfterWs(){ touch(); refresh(); $("#fdUndo").hidden=!FD.undo; fdSearch(); FD.cur=-1; fdPaint(); fdCount(); }
+function fdUndoWs(){
+  if(!FD.undo) return; const skip=[]; let n=0;
+  for(const u of FD.undo){ if(u.f in ws&&fdText(u.f)===u.after){ fdPut(u.f,u.before); n++; } else skip.push(u.f); }
+  FD.undo=null; fdAfterWs();
+  flash(n+"개 파일을 되돌렸습니다."+(skip.length?" 바꾼 뒤에 고친 파일은 그대로 두었습니다: "+skip.join(", "):""),7000);
 }
 function fdPaint(){
   const fl=$("#flin"); if(!fl) return;
@@ -2240,8 +2319,11 @@ function fdPaint(){
 }
 function fdCount(){
   const q=$("#fdQ").value, e=$("#fdErr").textContent;
-  $("#fdCnt").textContent=e?"":(!q?"":(FD.m.length?(FD.cur+1)+"/"+FD.m.length+(FD.m.length>=20000?"+":""):"없음"));
-  $("#fdQ").classList.toggle("none",!!q&&!e&&!FD.m.length);
+  const w=$("#fdWs").checked, total=w?FD.all.reduce((t,x)=>t+x.m.length,0):FD.m.length;
+  let at=FD.cur+1; if(w){ const i=FD.all.findIndex(x=>x.f===cur); at=i<0||FD.cur<0?0:FD.all.slice(0,i).reduce((t,x)=>t+x.m.length,0)+FD.cur+1; }
+  $("#fdCnt").textContent=e?"":(!q?"":(total?at+"/"+total+(w?" · "+FD.all.length+"개 파일":"")+(!w&&total>=20000?"+":""):"없음"));
+  $("#fdQ").classList.toggle("none",!!q&&!e&&!total);
+  fdList();
 }
 function fdReveal(){
   const mk=$("#flin mark.cur"); if(!mk) return;
@@ -2281,14 +2363,16 @@ function fdInsert(a,b,text){          /* 실행 취소가 되도록 편집창에
   if(act&&act!==ta&&act.focus) act.focus();
 }
 function fdReplaceOne(){
-  if(!FD.m.length) return; if(FD.cur<0) FD.cur=0;
+  if(!FD.m.length){ if($("#fdWs").checked) fdMove(1); return; } if(FD.cur<0) FD.cur=0;
   const o=fdOpts(), x=FD.m[FD.cur], rep=fdExpand(x,$("#fdR").value,o);
   fdInsert(x.i,x.i+x.l,rep);                     // input 이벤트 → paint → fdRefresh
   fdSearch(); const k=FD.m.findIndex(y=>y.i>=x.i+rep.length); FD.cur=FD.m.length?(k<0?0:k):-1;
   if(FD.cur>=0){ const y=FD.m[FD.cur]; ta.setSelectionRange(y.i,y.i+y.l); }
   fdPaint(); fdCount(); fdReveal();
+  if($("#fdWs").checked&&k<0) fdMove(1);          // 이 파일의 뒤쪽이 끝났으면 다음 파일로
 }
 function fdReplaceAll(){
+  if($("#fdWs").checked){ fdReplaceWs(); return; }
   if(!FD.m.length) return; const o=fdOpts(), rep=$("#fdR").value, v=ta.value;
   let out="", p=FD.m[0].i; const a=p, last=FD.m[FD.m.length-1], b=last.i+last.l, n=FD.m.length;
   FD.m.forEach((x,k)=>{ out+=(k?v.slice(p,x.i):"")+fdExpand(x,rep,o); p=x.i+x.l; });
@@ -2301,23 +2385,26 @@ function fdBuild(){
   d.innerHTML='<div class="fdrow"><input id="fdQ" placeholder="찾기" aria-label="찾을 말" spellcheck="false"><span id="fdCnt" class="fdcnt"></span>'
    +'<button id="fdPrev" title="이전 (Shift+Enter)">▲</button><button id="fdNext" title="다음 (Enter)">▼</button>'
    +'<label title="대소문자 구분"><input type="checkbox" id="fdCase"><span>Aa</span></label><label title="단어 단위"><input type="checkbox" id="fdWord"><span>단어</span></label>'
-   +'<label title="정규식 (바꾸는 쪽에서 $1, $&amp; 사용)"><input type="checkbox" id="fdRe"><span>.*</span></label><label title="선택한 범위 안에서만"><input type="checkbox" id="fdSel"><span>선택 범위</span></label>'
+   +'<label title="정규식 (바꾸는 쪽에서 $1, $&amp; 사용)"><input type="checkbox" id="fdRe"><span>.*</span></label><label title="선택한 범위 안에서만"><input type="checkbox" id="fdSel"><span>선택 범위</span></label><label title="작업공간의 모든 글 파일에서 (바이너리 그림은 제외)"><input type="checkbox" id="fdWs"><span>전체 파일</span></label>'
    +'<button id="fdTog" title="바꾸기 (Ctrl+H)">바꾸기 ▾</button><button id="fdX" title="닫기 (Esc)">×</button></div>'
-   +'<div class="fdrow fdrep" hidden><input id="fdR" placeholder="바꿀 말" aria-label="바꿀 말" spellcheck="false"><button id="fdRep1">바꾸기</button><button id="fdRepAll">모두 바꾸기</button></div>'
-   +'<div id="fdErr" class="fderr"></div>';
+   +'<div class="fdrow fdrep" hidden><input id="fdR" placeholder="바꿀 말" aria-label="바꿀 말" spellcheck="false"><button id="fdRep1">바꾸기</button><button id="fdRepAll">모두 바꾸기</button><button id="fdUndo" hidden title="마지막 전체 파일 바꾸기를 되돌립니다">작업공간 되돌리기</button></div>'
+   +'<div id="fdErr" class="fderr"></div><div id="fdList" hidden></div>';
   $("#edwrap").appendChild(d); FD.bar=d;
   const q=$("#fdQ"), r=$("#fdR");
   q.addEventListener("input",()=>fdRefresh(false));
   d.querySelectorAll('input[type=checkbox]').forEach(c=>c.addEventListener("change",()=>{
     if(c.id==="fdSel"){ if(c.checked){ if(ta.selectionEnd>ta.selectionStart) FD.sel=[ta.selectionStart,ta.selectionEnd]; else { c.checked=false; flash("먼저 편집창에서 범위를 선택하십시오."); return; } } else FD.sel=null; }
+    if(c.id==="fdSel"&&c.checked) $("#fdWs").checked=false;
+    if(c.id==="fdWs"&&c.checked){ $("#fdSel").checked=false; FD.sel=null; }
     fdRefresh(false); }));
-  $("#fdNext").onclick=()=>{ if(FD.cur<0) fdGo(1,false); fdStep(FD.cur<0?0:1); };
-  $("#fdPrev").onclick=()=>{ if(FD.cur<0) fdGo(-1,false); fdStep(FD.cur<0?0:-1); };
+  $("#fdUndo").onclick=fdUndoWs;
+  $("#fdNext").onclick=()=>fdMove(1);
+  $("#fdPrev").onclick=()=>fdMove(-1);
   $("#fdX").onclick=fdClose; $("#fdTog").onclick=()=>fdRepToggle();
   $("#fdRep1").onclick=fdReplaceOne; $("#fdRepAll").onclick=fdReplaceAll;
   d.addEventListener("keydown",e=>{
     if(e.key==="Escape"){ e.preventDefault(); fdClose(); }
-    else if(e.key==="Enter"&&e.target===q){ e.preventDefault(); if(FD.cur<0) fdGo(e.shiftKey?-1:1,false); else fdStep(e.shiftKey?-1:1); if(FD.cur<0&&FD.m.length) fdStep(0); }
+    else if(e.key==="Enter"&&e.target===q){ e.preventDefault(); if($("#fdWs").checked) fdMove(e.shiftKey?-1:1); else { if(FD.cur<0) fdGo(e.shiftKey?-1:1,false); else fdStep(e.shiftKey?-1:1); if(FD.cur<0&&FD.m.length) fdStep(0); } }
     else if(e.key==="Enter"&&e.target===r){ e.preventDefault(); fdReplaceOne(); }
   });
 }
@@ -2338,7 +2425,7 @@ addEventListener("keydown",e=>{
     if(FD.on&&document.activeElement===$("#fdQ")) return;          // 막대에서 한 번 더 누르면 브라우저 기본 찾기
     e.preventDefault(); fdOpen(); }
   else if(mod&&k==="h"){ e.preventDefault(); fdOpen(true); }
-  else if(e.key==="F3"&&FD.on){ e.preventDefault(); if(FD.cur<0) fdGo(1,false); else fdStep(e.shiftKey?-1:1); }
+  else if(e.key==="F3"&&FD.on){ e.preventDefault(); if($("#fdWs").checked) fdMove(e.shiftKey?-1:1); else if(FD.cur<0) fdGo(1,false); else fdStep(e.shiftKey?-1:1); }
   else if(e.key==="Escape"&&FD.on&&inTa){ fdClose(); }
 },true);
 
