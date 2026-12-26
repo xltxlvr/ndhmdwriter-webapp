@@ -4,10 +4,18 @@ ndhmd 웹 작업대에서 **PDF 컴파일**을 하게 해 주는 로컬 에이�
 
 필요한 것: Node.js 18 이상, TeX Live 또는 MiKTeX(`latexmk`와 쓸 엔진이 PATH에 있어야 함). 설치할 패키지는 없습니다.
 
-## 시작
+## 더블클릭으로 시작
+
+저장소를 받아 둔 폴더에서 맥은 `start-mac.command`, 윈도는 `start-windows.bat` 을 더블클릭합니다. 에이전트가 켜지고 [GitHub Pages의 웹 작업대](https://xltxlvr.github.io/ndhmdwriter-webapp/app/)가 연결 코드와 함께 열립니다. 그 창을 닫으면 에이전트가 꺼집니다.
+
+- Node.js 와 TeX 은 따로 설치되어 있어야 합니다.
+- Safari 는 https 페이지에서 로컬 에이전트로의 연결을 막는 것으로 알려져 있습니다. 파일 안의 `NDHMD_BROWSER` 줄을 살려 Chrome 등을 고르십시오.
+- 맥에서 zip 으로 받았다면 처음 한 번은 실행이 차단될 수 있습니다. 시스템 설정 ▸ 개인정보 보호 및 보안에서 허용하십시오.
+
+## 직접 시작
 
 ```
-node ndhmd-agent.mjs --app ../dist/index.html
+node ndhmd-agent.mjs --app ../app/index.html
 ```
 
 시작하면 이렇게 나옵니다.
