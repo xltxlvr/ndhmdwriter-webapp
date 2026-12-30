@@ -218,7 +218,7 @@ main.nodrawer.notools{grid-template-columns:minmax(320px,1fr)}
 <header>
   <button id="bDrawer" type="button" aria-pressed="true" title="서랍 보이기/감추기 (Ctrl+B, 맥은 ⌘B)">◧ 서랍</button>
   <button id="bPanel" type="button" aria-pressed="true" title="오른쪽 도구 창 보이기/감추기 (Ctrl+Alt+B). 변환·점검 결과가 나오면 저절로 열립니다.">◨ 도구 창</button>
-  <h1>ndhmd 웹 작업대 <span id="appVer" style="font-size:11px;font-weight:400;color:var(--dim)">0.7.39</span></h1>
+  <h1>ndhmd 웹 작업대 <span id="appVer" style="font-size:11px;font-weight:400;color:var(--dim)">0.7.40</span></h1>
   <div class="grp">
     <button id="bNew">새 원고</button>
     <details class="menu" id="mImport"><summary>가져오기 ▾</summary><div class="pop">
@@ -1755,7 +1755,7 @@ async function newBook(){
   s.textContent=".acpanel{position:fixed;right:24px;bottom:56px;z-index:40;width:560px;max-width:96vw;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:9px;box-shadow:0 6px 24px rgba(0,0,0,.22);padding:8px 10px;font-size:13px}.acpanel[hidden]{display:none}.achead{display:flex;justify-content:space-between;align-items:center;cursor:move;padding-bottom:4px}.acx{border:0;background:none;color:inherit;font-size:18px;cursor:pointer}.actabs{display:flex;gap:4px;margin-bottom:6px}.actabs button{padding:2px 8px;border:1px solid var(--line);border-radius:5px;background:var(--code);color:inherit}.actabs button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}.acbody{max-height:340px;overflow:auto;padding:2px}.acrow{display:flex;gap:2px;align-items:center;margin:1px 0}.aclab{width:132px;font-size:11px;color:var(--dim);flex:none}.acwrap{display:flex;flex-wrap:wrap;gap:2px}.acgrp{font-size:11px;color:var(--dim);margin:5px 0 1px}.acb{min-width:26px;height:26px;padding:0 2px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:inherit;font-size:15px;cursor:pointer}.acb:hover{background:var(--code)}.acck{display:block;margin-bottom:3px}.accp{display:flex;gap:6px;margin-top:6px}.accp input{flex:1}.accp input.bad{background:rgba(192,57,43,.2);border-color:#c0392b}.asdlg{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:10px;padding:14px 16px;width:min(560px,94vw)}.asdlg h3{margin:0 0 6px}.asrows{display:grid;gap:5px;margin:8px 0;max-height:52vh;overflow:auto}.asrows label{display:flex;gap:8px;align-items:flex-start}.asrows label>span{width:46px;flex:none;font-weight:600}.asrows small{display:block;font-weight:400;color:var(--dim);font-size:11px}.asrows textarea{flex:1;font:inherit}.asbtns{display:flex;justify-content:flex-end;gap:8px}";
   document.head.appendChild(s);
   const bw=$("#bWs"); if(bw) bw.onclick=e=>{ e.stopPropagation(); const r=bw.getBoundingClientRect(); lbShowMenu(r.left,r.top-96,[{t:"새 책 저술…",f:newBook},{t:"예제로 초기화…",f:()=>$("#bReset").click()},"-",{t:"현재 파일 삭제…",f:()=>$("#bDel").click()}]); };
-  const bt=$("#bTools"); if(bt) bt.onclick=e=>{ e.stopPropagation(); const r=bt.getBoundingClientRect(); lbShowMenu(r.left,r.bottom+4,[{t:"보조 입력…   Ctrl+Alt+A",f:acToggle},{t:"약어 슬롯…   Ctrl+Alt+Y",f:slotsDialog},"-",{t:"인용 키 삽입…   Ctrl+Alt+C",f:citeDialog},{t:"상호참조 점검",f:()=>{ showPane("pXref"); renderXref(); }},"-",{t:"이 문단에 태그 달기…",f:tagParagraph},{t:"태그 일괄 달기…",f:autotagDialog},{t:"문단 태그 목록…",f:tagListDialog}]); };
+  const bt=$("#bTools"); if(bt) bt.onclick=e=>{ e.stopPropagation(); const r=bt.getBoundingClientRect(); lbShowMenu(r.left,r.bottom+4,[{t:"보조 입력…   Ctrl+Alt+A",f:acToggle},{t:"약어 슬롯…   Ctrl+Alt+Y",f:slotsDialog},"-",{t:"인용 키 삽입…   Ctrl+Alt+C",f:citeDialog},{t:"상호참조 점검",f:()=>{ showPane("pXref"); renderXref(); }},"-",{t:"이 문단에 태그 달기…",f:tagParagraph},{t:"문단 태그 일괄 달기…",f:autotagDialog},{t:"문단 태그 목록…",f:tagListDialog}]); };
   document.addEventListener("keydown",e=>{ if(!(e.ctrlKey&&e.altKey&&!e.metaKey&&!e.shiftKey)) return; if(e.code==="KeyA"){ e.preventDefault(); acToggle(); } else if(e.code==="KeyY"){ e.preventDefault(); slotsDialog(); } });
   asLoad();
 })();
@@ -2345,7 +2345,7 @@ function tagParagraph(){
 }
 function autotagDialog(){
   if(!tgNeedDoc()) return;
-  const d=tgDlg('<h3>태그 일괄 달기</h3><div class="note">t001 … 일련번호를 답니다. 이미 있는 번호 뒤로 이어 붙입니다.</div><div class="btns" style="display:flex;flex-direction:column;gap:6px;align-items:stretch"><button data-m="fill">빈 표지 &lt;!-- # --&gt; 에 번호 채우기</button><button data-m="blocks">제목을 뺀 모든 블록에 달기</button><button data-m="all">제목을 포함한 모든 블록에 달기</button><button data-a="cancel">취소</button></div>');
+  const d=tgDlg('<h3>문단 태그 일괄 달기</h3><div class="note">t001 … 일련번호를 답니다. 이미 있는 번호 뒤로 이어 붙입니다.</div><div class="btns" style="display:flex;flex-direction:column;gap:6px;align-items:stretch"><button data-m="fill">빈 표지 &lt;!-- # --&gt; 에 번호 채우기</button><button data-m="blocks">제목을 뺀 모든 블록에 달기</button><button data-m="all">제목을 포함한 모든 블록에 달기</button><button data-a="cancel">취소</button></div>');
   d.querySelectorAll("[data-m]").forEach(b=>b.onclick=async()=>{
     d.close(); const doc=cur, src=ta.value, name=(doc.includes("/")?doc.slice(0,doc.lastIndexOf("/")+1):"")+"ndhmd_autotag_tmp.md";
     flash("태그를 다는 중…",3000);
