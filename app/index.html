@@ -218,7 +218,7 @@ main.nodrawer.notools{grid-template-columns:minmax(320px,1fr)}
 <header>
   <button id="bDrawer" type="button" aria-pressed="true" title="서랍 보이기/감추기 (Ctrl+B, 맥은 ⌘B)">◧ 서랍</button>
   <button id="bPanel" type="button" aria-pressed="true" title="오른쪽 도구 창 보이기/감추기 (Ctrl+Alt+B). 변환·점검 결과가 나오면 저절로 열립니다.">◨ 도구 창</button>
-  <h1>ndhmd 웹 작업대 <span id="appVer" style="font-size:11px;font-weight:400;color:var(--dim)">0.7.43</span></h1>
+  <h1>ndhmd 웹 작업대 <span id="appVer" style="font-size:11px;font-weight:400;color:var(--dim)">0.7.45</span></h1>
   <div class="grp">
     <button id="bNew">새 원고</button>
     <details class="menu" id="mImport"><summary>가져오기 ▾</summary><div class="pop">
@@ -505,7 +505,12 @@ const PYODIDE_VERSION = "314.0.8";
 /* ===== 유틸 ===== */
 const $ = s => document.querySelector(s);
 const esc = s => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
-const EXT = /\.(md|nmd|mmd|txt)$/i, AUX = /\.(bib|ya?ml)$/i;
+const EXT = /\.(md|nmd|mmd|txt)$/i, AUX = /\.(bib|ya?ml|csv|tsv)$/i;
+/* 최상위의 csv·tsv 는 글로 두고 편집창에서 고친다. 편집창은 BOM·CRLF 를 담지 못하므로 따로 적어 두었다가
+   변환·내보내기 때 되살린다(deps: 해시는 바이트를 본다). CP949 였던 것은 UTF-8+BOM 이 된다(엑셀용) */
+const TABLE = /\.(csv|tsv)$/i;
+function tblNote(name,u,d){ (settings.tbl=settings.tbl||{})[name]={bom:!!d.note||(u[0]===0xEF&&u[1]===0xBB&&u[2]===0xBF), crlf:d.text.includes("\r\n")}; }
+function outText(n){ let t=ws[n]; const f=TABLE.test(n)&&(settings.tbl||{})[n]; if(f){ if(f.crlf) t=t.replace(/\n/g,"\r\n"); if(f.bom) t="\ufeff"+t; } return t; }
 let ws = {}, bin = {}, cur = null, idx = null, lastRun = {};
 let lastExport = null, dirtySince = false;
 const ENGINES = {xelatex:"-pdfxe", lualatex:"-pdflua", pdflatex:"-pdf"};
@@ -699,6 +704,7 @@ function inline(s){
 function hlLine({L,kind}){
   const ZW="\u200b"; if(L==="") return ZW;
   switch(kind){
+    case "plain": return esc(L);
     case "fmk": return '<span class="s-fmk">'+esc(L)+'</span>';
     case "fm": return '<span class="s-fm">'+esc(L.replace(/^([^\s:][^:]*:)/,"$1"))+'</span>';
     case "fence": case "code": return '<span class="s-fence">'+esc(L)+'</span>';
@@ -716,7 +722,7 @@ function hlLine({L,kind}){
   return inline(L);
 }
 function paint(){
-  const ta=$("#ta"), rows=scanLines(ta.value);
+  const ta=$("#ta"), rows=cur&&TABLE.test(cur)?ta.value.split("\n").map(L=>({L,kind:"plain"})):scanLines(ta.value);
   $("#hlin").innerHTML=rows.map(r=>'<div class="l">'+hlLine(r)+'</div>').join("");
   syncScroll(); statusPos();
   if(window.findOn) fdRefresh(true);
@@ -738,7 +744,7 @@ ta.addEventListener("input",()=>{ if(!cur) return; ws[cur]=ta.value; paint(); sc
 ta.addEventListener("scroll",syncScroll);
 ["keyup","click","select"].forEach(ev=>ta.addEventListener(ev,statusPos));
 addEventListener("resize",syncScroll);
-ta.addEventListener("keydown",e=>{ if(e.key==="Tab"&&!e.shiftKey){ e.preventDefault(); document.execCommand("insertText",false,"    "); }});
+ta.addEventListener("keydown",e=>{ if(e.key==="Tab"&&!e.shiftKey){ e.preventDefault(); document.execCommand("insertText",false,cur&&/\.tsv$/i.test(cur)?"\t":"    "); }});
 
 function scheduleRefresh(){ clearTimeout(scheduleRefresh.t); scheduleRefresh.t=setTimeout(refresh,250); }
 function refresh(){ idx=buildIndex(); renderDrawer(); renderToc(); tagBarFill(); if(typeof renderLabels==="function") renderLabels(false); }
@@ -771,7 +777,7 @@ $("#filter").addEventListener("input",()=>renderDrawer());
 /* ===== TOC: 책 전체의 제목을 {{}} 순서대로 ===== */
 function headings(text){ const r=[]; scanLines(text).forEach((s,i)=>{ if(s.kind!=="text") return; const m=s.L.match(/^(#{1,6})\s+(.*?)(\s*\{[^}]*\})?\s*$/); if(m) r.push({lv:m[1].length,t:m[2],line:i+1}); }); return r; }
 function renderToc(){
-  const el=$("#pToc"); el.innerHTML=""; if(!cur) return;
+  const el=$("#pToc"); el.innerHTML=""; if(!cur||!EXT.test(cur)) return;   // 부속 파일(bib·csv)은 목차가 없다
   const root=bookRoot(cur); const seen=new Set();
   const walk=n=>{ if(seen.has(n)) return; seen.add(n);
     const hs=headings(ws[n]);
@@ -928,6 +934,7 @@ async function ingest(sets){
     if(u.length>MAXFILE){ report.skipped.push(c.name+" — 50MB가 넘어 건너뜀"); continue; }
     if(c.kind==="text"){ const d=decodeText(u); if(!d){ report.skipped.push(c.name+" — 글자 인코딩을 읽지 못함"); continue; }
       if(d.note) report.notes.push(name+": "+d.note+" → UTF-8로 바꿔 열었습니다");
+      if(TABLE.test(name)) tblNote(name,u,d);
       ws[name]=d.text.replace(/\r\n?/g,"\n"); if(!first&&EXT.test(name)) first=name; }
     else bin[name]=u;
     report.added++;
@@ -961,11 +968,11 @@ addEventListener("drop",async e=>{
 });
 
 /* ----- 내보내기 ----- */
-function allFiles(){ const f=[]; Object.keys(ws).sort().forEach(n=>f.push({name:n,data:enc8.encode(ws[n])})); Object.keys(bin).sort().forEach(n=>f.push({name:n,data:bin[n]})); Object.keys(RS.user).sort().forEach(n=>f.push({name:"resources/"+n,data:enc8.encode(RS.user[n])})); { const sj=slotsBookJson(); if(sj) f.push({name:".ndhmd/slots.json",data:enc8.encode(sj)}); } return f; }
+function allFiles(){ const f=[]; Object.keys(ws).sort().forEach(n=>f.push({name:n,data:enc8.encode(outText(n))})); Object.keys(bin).sort().forEach(n=>f.push({name:n,data:bin[n]})); Object.keys(RS.user).sort().forEach(n=>f.push({name:"resources/"+n,data:enc8.encode(RS.user[n])})); { const sj=slotsBookJson(); if(sj) f.push({name:".ndhmd/slots.json",data:enc8.encode(sj)}); } return f; }
 const actions={
   impFiles:()=>$("#fileIn").click(), impFolder:()=>$("#dirIn").click(),
   expZip:()=>{ const f=allFiles(); if(!f.length){ flash("내보낼 파일이 없습니다."); return; } if(download("ndhmd-workspace-"+stamp()+".zip",makeZip(f))){ lastExport=Date.now(); dirtySince=false; renderFoot(); saveWs(); flash("zip으로 내보냈습니다("+f.length+"개).",6000); } },
-  expCur:()=>{ if(!cur){ flash("열린 파일이 없습니다."); return; } download(cur,new Blob([ws[cur]],{type:"text/plain;charset=utf-8"})); },
+  expCur:()=>{ if(!cur){ flash("열린 파일이 없습니다."); return; } download(cur,new Blob([outText(cur)],{type:"text/plain;charset=utf-8"})); },
   expCopy:async()=>{ if(!cur){ flash("열린 파일이 없습니다."); return; } try{ await navigator.clipboard.writeText(ws[cur]); flash("현재 파일을 복사했습니다."); }catch(e){ flash("복사하지 못했습니다. 편집창에서 전체 선택 후 직접 복사하십시오.",7000); } },
   expOut:()=>{ const f=[]; const st=lastRun.stem||"out"; if(lastRun.tex!=null) f.push({name:st+".tex",data:enc8.encode(lastRun.tex)}); if(lastRun.sync!=null) f.push({name:st+".nmdsync",data:enc8.encode(lastRun.sync)}); if(lastRun.html!=null) f.push({name:st+".html",data:enc8.encode(lastRun.html)}); if(lastRun.css!=null) f.push({name:st+"_simple.css",data:enc8.encode(lastRun.css)});
     Object.keys(bin).sort().forEach(n=>f.push({name:n,data:bin[n]}));
@@ -1161,7 +1168,7 @@ async function ensureOpenpyxl(){
 }
 async function runTool(script,args,root,extra){
   await initEngine();
-  const files={}; Object.keys(ws).forEach(k=>files[k]=ws[k]); Object.assign(files,extra||{});
+  const files={}; Object.keys(ws).forEach(k=>files[k]=outText(k)); Object.assign(files,extra||{});
   if(script==="ndhmd4tex.py") await ensurePillow();
   await ensureOpenpyxl();
   const g=py.globals; g.get("reset")(JSON.stringify(files));
@@ -2953,6 +2960,8 @@ document.addEventListener("keydown",e=>{
   const saved=await loadWs();
   ws=saved&&saved.ws&&Object.keys(saved.ws).length?saved.ws:JSON.parse(JSON.stringify(SAMPLE));
   bin=(saved&&saved.bin)||{}; if(saved&&saved.settings&&saved.settings.engine in ENGINES) settings.engine=saved.settings.engine; if(saved&&saved.settings&&saved.settings.agent) settings.agent=saved.settings.agent; if(saved&&saved.settings&&saved.settings.rw) setRw(saved.settings.rw,false); if(saved&&saved.settings&&saved.settings.noDrawer) setDrawer(false,false); if(saved&&saved.settings&&saved.settings.noTools) setTools(false,false); if(saved&&saved.settings&&saved.settings.noPdfHint){ settings.noPdfHint=true; $("#pdfHint").remove(); } $("#engSel").value=settings.engine; lastExport=(saved&&saved.lastExport)||null; dirtySince=!!(saved&&saved.dirtySince)||!saved; renderFoot(); renderImages();
+  if(saved&&saved.settings&&saved.settings.tbl) settings.tbl=saved.settings.tbl;
+  for(const n of Object.keys(bin)){ if(!TABLE.test(n)||n.includes("/")||n in ws) continue; const u=bin[n], d=decodeText(u); if(!d) continue; tblNote(n,u,d); ws[n]=d.text.replace(/\r\n?/g,"\n"); delete bin[n]; }
   idx=buildIndex(); agentBootstrap();
   openFile(saved&&saved.cur&&saved.cur in ws?saved.cur:"main.md");
   initEngine().catch(e=>{ $("#pLog").innerHTML='<div class="sum bad">변환 엔진을 불러오지 못했습니다</div><div class="note">Pyodide를 cdn.jsdelivr.net에서 받습니다. 네트워크나 보안 정책(CSP)이 막으면 이 오류가 납니다. 편집, 서랍, TOC는 그대로 쓸 수 있습니다.</div>'+logOut(String(e&&e.message||e)); });

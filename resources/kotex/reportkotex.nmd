@@ -6,7 +6,6 @@ preamble: |
   \ifx\NMkotexhangul\undefined
     \usepackage{kotex}\else
     \usepackage[hangul]{kotex}\fi
-  \usepackage{kotex}
   \usepackage{iftex}
   \usepackage{etoolbox}
   \ifpdftex \usepackage{amssymb}\fi

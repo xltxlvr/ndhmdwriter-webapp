@@ -1,9 +1,9 @@
 {
- "version": "6780f4cfcc67",
+ "version": "31e4990e2f68",
  "files": [
   {
    "path": "ABOUT.md",
-   "size": 1208
+   "size": 1423
   },
   {
    "path": "articlelike.nmd",
@@ -47,7 +47,7 @@
   },
   {
    "path": "kotex/reportkotex.nmd",
-   "size": 543
+   "size": 522
   },
   {
    "path": "ksbib/bbl2bibitem.lua",
