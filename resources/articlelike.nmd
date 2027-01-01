@@ -8,6 +8,7 @@ preamble: |
   \usepackage{relsize}
   \ifluatex\else\usepackage[normalem]{ulem}\fi
   \usepackage{tabularray}
+  \usepackage{ninecolors}
   \UseTblrLibrary{booktabs}
   \usepackage{minted}
   \usepackage{boxedminipage}

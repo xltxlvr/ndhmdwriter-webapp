@@ -1,5 +1,5 @@
 {
- "version": "31e4990e2f68",
+ "version": "ad5fb0fb95fa",
  "files": [
   {
    "path": "ABOUT.md",
@@ -7,7 +7,7 @@
   },
   {
    "path": "articlelike.nmd",
-   "size": 309
+   "size": 335
   },
   {
    "path": "beamer/beamermd.nmd",
@@ -39,15 +39,15 @@
   },
   {
    "path": "kotex/articlekotex.nmd",
-   "size": 523
+   "size": 549
   },
   {
    "path": "kotex/bookkotex.nmd",
-   "size": 520
+   "size": 546
   },
   {
    "path": "kotex/reportkotex.nmd",
-   "size": 522
+   "size": 548
   },
   {
    "path": "ksbib/bbl2bibitem.lua",
@@ -63,7 +63,7 @@
   },
   {
    "path": "oblivoirbook.nmd",
-   "size": 330
+   "size": 356
   },
   {
    "path": "rtl/konames.tex",
