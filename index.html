@@ -40,7 +40,7 @@ a{color:var(--accent)} .note{color:var(--dim);font-size:.92rem}
       <p><a class="btn" href="app/" target="_blank" rel="noopener">웹앱 열기</a></p>
     </div>
   </div>
-  <p class="ver" style="margin:.2rem 0 0">버전 0.7.42 · 두 단추 모두 새 탭에서 열립니다. 맛보기에서 만든 작업은 전체 기능으로 열어도 그대로 이어집니다.</p>
+  <p class="ver" style="margin:.2rem 0 0">버전 0.7.43 · 두 단추 모두 새 탭에서 열립니다. 맛보기에서 만든 작업은 전체 기능으로 열어도 그대로 이어집니다.</p>
 
   <div class="card" style="margin:1rem 0">
     <h3 style="margin-top:0">꼭 알아 두십시오</h3>
@@ -57,6 +57,7 @@ a{color:var(--accent)} .note{color:var(--dim);font-size:.92rem}
     <li>ndhmd4tex으로 .tex 변환, ndhmd2html로 HTML 변환 — 변환기가 브라우저 안에서 돌아가므로 원고가 서버로 가지 않습니다</li>
     <li>한글 문서(.hwpx) 불러오기(<b>전체 기능에서만</b>) — 글·수식·각주·표·그림을 md로 바꿔 작업공간을 새로 시작합니다. 변환기(<a href="https://github.com/xltxlvr/hwpx2ndhmd">hwpx2ndhmd</a>)는 처음 쓸 때만 받아 오며, 한글 파일은 서버로 가지 않습니다</li>
     <li><code>```external</code> 블록과 <code>{{=이름}}</code> — 웹에서 외부 도구를 돌리지는 않습니다. 내 컴퓨터에서 <code>--external</code>로 한 번 변환한 뒤 원고 폴더를 <code>_external/</code>째 올리면 그 결과로 변환합니다</li>
+    <li><code>:::{for}</code>로 csv·tsv·xlsx 표의 행을 돌리기(메일 머지·라벨 등) — 표 파일을 원고와 함께 올리면 됩니다. xlsx를 처음 읽을 때는 openpyxl을 인터넷에서 받습니다</li>
     <li>원고·그림·zip 올리기, zip으로 내보내기. 작업 내용은 이 브라우저에만 저장됩니다</li>
   </ul>
 
