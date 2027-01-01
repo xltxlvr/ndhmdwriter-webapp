@@ -12,7 +12,7 @@ import xml.etree.ElementTree as ET
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hwpeq
 
-__version__ = '0.0.66'
+__version__ = '0.1.0'
 
 PN = 'http://www.hancom.co.kr/hwpml/2011/paragraph'
 HN = 'http://www.hancom.co.kr/hwpml/2011/head'
@@ -964,7 +964,7 @@ def visible_len(text):
 
 
 def para_props(ctx, p):
-    tot = big = 0; size = collections.Counter(); bold = 0; colored = 0
+    tot = 0; size = collections.Counter(); bold = 0; colored = 0
     for run in p.findall(p_('run')):
         n = len(''.join(x.text or '' for x in run.findall(p_('t'))).strip())
         if not n: continue
@@ -1665,7 +1665,7 @@ def layout_info(ctx, src):
                     d['margins_mm'] = {k: mm(mg.get(k)) for k in ('left', 'right', 'top', 'bottom', 'header', 'footer', 'gutter')}
                     d['margins_hu'] = {k: int(mg.get(k) or 0) for k in ('left', 'right', 'top', 'bottom', 'header', 'footer', 'gutter')}
                     if pg is not None:
-                        m = d['margins_mm']; lscape = d['orientation'] == 'landscape'
+                        m = d['margins_mm']
                         d['geometry_hint'] = '\\geometry{paperwidth=%gmm,paperheight=%gmm,left=%gmm,right=%gmm,top=%gmm,bottom=%gmm}' % (
                             round(d['paper_width_mm'], 1), round(d['paper_height_mm'], 1), round(m['left'], 1), m['right'], round(m['top'] + m['header'], 1), round(m['bottom'] + m['footer'], 1))
                 st = sp.find(p_('startNum')); vi = sp.find(p_('visibility')); bf = sp.findall(p_('pageBorderFill'))
@@ -1701,7 +1701,7 @@ def main():
     ap.add_argument('--body-ratio', type=float, default=0.4, help='--body-style auto 의 문턱: 전체 본문 글자 중 비율 (기본 0.4)')
     ap.add_argument('--heading-base', type=int, default=1, help='가장 높은 헤딩 수준 (기본 1)')
     ap.add_argument('--heading-threshold', type=int, default=5, help='자동 추정 점수 문턱 (최대 8)')
-    ap.add_argument('--heading-maxlen', type=int, default=40)
+    ap.add_argument('--heading-maxlen', type=int, default=40, help='자동 추정 헤딩으로 볼 문단의 최대 글자 수 (기본 40)')
     ap.add_argument('--style-map', help='JSON: {"스타일 이름": "환경이름" | "heading:2" | null}')
     ap.add_argument('--env-names', choices=['romanize', 'keep'], default='romanize',
                     help='romanize: 글자만 쓰도록 한글은 로마자로, 숫자는 로마 숫자로 (01-문제 -> IMunje) / keep: 이름 그대로')
@@ -1764,16 +1764,25 @@ def main():
                     help='행이 N 개 이상이어도 {env=long} 을 붙인다 (기본 30, 0 이면 끔)')
     ap.add_argument('--no-para-numbers', dest='para_numbers', action='store_false',
                     help='한글의 자동 문단 번호({1}. 꼴)를 넣지 않는다')
-    ap.add_argument('--keep-cell-text', action='store_true', default=True)
-    ap.add_argument('--no-cell-text', dest='keep_cell_text', action='store_false')
-    ap.add_argument('--show-empty-shapes', action='store_true')
+    ap.add_argument('--keep-cell-text', action='store_true', default=True, help='변환 못 한 표의 칸 글을 내는 것이 기본 (--no-cell-text 의 반대)')
+    ap.add_argument('--no-cell-text', dest='keep_cell_text', action='store_false', help='변환 못 한 표의 칸 글을 내지 않음')
+    ap.add_argument('--show-empty-shapes', action='store_true', help='글 없는 도형도 <!-- SHAPE:… --> 자리 표시')
     ap.add_argument('--geo', choices=('oblivoir', 'geometry'), default=None,
                     help='첫 구역의 용지 크기·여백을 front matter 의 preamble+: 에 넣는다. oblivoir: \\usepackage{fapapersize} \\usefapapersize{폭,높이,왼,오,위,아래}, geometry: \\usepackage{geometry} \\geometry{…} (기본: 넣지 않음)')
     ap.add_argument('--layout', nargs='?', const='', metavar='FILE', help='쪽 설정(용지·여백·단·머리말/꼬리말·쪽 번호·쪽 나눔)을 JSON 으로 기록 (재현은 하지 않음; 기본 파일: 출력파일.layout.json)')
-    ap.add_argument('--report', action='store_true')
+    ap.add_argument('--report', action='store_true', help='통계·경고를 표준 오류로 출력 (-o 를 주면 항상 출력)')
     a = ap.parse_args()
-    md, ctx = convert(a.input, a)
-    if a.output: open(a.output, 'w', encoding='utf8').write(md)
+    for st in (sys.stdout, sys.stderr):                                     # Windows 콘솔(cp949 등)에서도 깨지거나 죽지 않게
+        try: st.reconfigure(encoding='utf-8', errors='replace')
+        except Exception: pass
+    if not os.path.isfile(a.input): sys.exit('오류: 입력 파일이 없습니다: %s' % a.input)
+    try:
+        md, ctx = convert(a.input, a)
+    except zipfile.BadZipFile:
+        sys.exit('오류: hwpx(zip) 파일이 아닙니다: %s  (옛 .hwp 바이너리 문서는 한글에서 hwpx 로 저장한 뒤 쓰세요)' % a.input)
+    if a.output:
+        od = os.path.dirname(os.path.abspath(a.output)); os.makedirs(od, exist_ok=True)
+        with open(a.output, 'w', encoding='utf8') as fh: fh.write(md)
     else: sys.stdout.write(md)
     if ctx.envs and (a.env_table or a.output):
         ep = a.env_table or os.path.splitext(a.output)[0] + '.envs.tex'

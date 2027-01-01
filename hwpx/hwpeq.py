@@ -10,7 +10,7 @@ import re, sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hwpeq_tables import TABLES as T
 
-__version__ = '0.0.10'
+__version__ = '0.1.0'
 
 UNKNOWN = set()          # 해석하지 못한 명령 (호출한 쪽에서 보고용)
 WARN = []                # (수식 원문, 메시지) — \left/\right 짝 보정 등 호출한 쪽에서 보고용
@@ -555,7 +555,7 @@ def balance_lr(r, src=''):
                 t2 = toks[:i] + [('middle', d)] + toks[i + 1:]
                 if _balanced([x for x in t2 if x[0] != 'middle']):
                     toks = t2; msgs.append('\\left%s 를 \\middle%s 로 바꿈' % (d, d)); break
-    pieces, last, depth, need_l, ti = [], 0, 0, 0, 0
+    pieces, last, depth, need_l = [], 0, 0, 0
     for m, (k, d) in zip(ms, toks):
         pieces.append(r[last:m.start()]); last = m.end()
         pieces.append('\\%s%s' % (k, d))

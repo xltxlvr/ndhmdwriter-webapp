@@ -11,7 +11,7 @@
 import sys, os, re, json, zipfile, argparse, collections, math, posixpath, unicodedata
 import xml.etree.ElementTree as ET
 
-__version__ = '0.0.24'
+__version__ = '0.1.0'
 
 PN = 'http://www.hancom.co.kr/hwpml/2011/paragraph'
 HN = 'http://www.hancom.co.kr/hwpml/2011/head'
@@ -747,7 +747,14 @@ def main(argv=None):
     ap = build_parser()
     a = ap.parse_args(argv)
     WAVE['on'] = a.wavedash
-    doc = Doc(a.input)
+    for st in (sys.stdout, sys.stderr):
+        try: st.reconfigure(encoding='utf-8', errors='replace')
+        except Exception: pass
+    if not os.path.isfile(a.input): sys.exit('오류: 입력 파일이 없습니다: %s' % a.input)
+    try:
+        doc = Doc(a.input)
+    except zipfile.BadZipFile:
+        sys.exit('오류: hwpx(zip) 파일이 아닙니다: %s' % a.input)
     tbls = find_tables(doc)
     only = None
     if a.only:
@@ -817,6 +824,7 @@ def main(argv=None):
     else:
         txt = '\n'.join(head) + '\n\n' + body
     outp = a.output or os.path.splitext(a.input)[0] + '.tblr.tex'
+    os.makedirs(os.path.dirname(os.path.abspath(outp)), exist_ok=True)
     with open(outp, 'w', encoding='utf-8') as fh: fh.write(txt)
     print('표 %d개 -> %s' % (len(out), outp), file=sys.stderr)
     for w in sorted(set(doc.warn)): print('경고:', w, file=sys.stderr)
